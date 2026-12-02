@@ -22,3 +22,7 @@ docs/*
 !docs/integration-validation.md
 !docs/coverage-expansion.md
 !docs/data-preparation.md
+!docs/invasive-task-preparation.md
+!docs/private-evaluation.md
+!docs/mouse-task-preparation.md
+!docs/sam2mice-tracking-preparation.md

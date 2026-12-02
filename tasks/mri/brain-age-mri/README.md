@@ -1,6 +1,6 @@
 # Age Prediction from Structural MRI
 
-[Task collection](../../../README.md#task-suite) · [Data lock](data.lock) · [Task specification](task.yaml)
+[BrainPilotBench v1](../../../README.md#task-suite) · [Data lock](data.lock) · [Task specification](task.yaml)
 
 The agent develops a model that predicts chronological age from T1-weighted brain MRI.
 Model development uses public images and age labels. Evaluation uses a separate
@@ -9,6 +9,9 @@ set of held-out subjects.
 > [!NOTE]
 > **Agent benchmark results: not yet available.**
 > Public data and evaluation code are available. The reference implementation checks below are separate from agent benchmark results.
+
+Maintainers can prepare the hosted Test package and evaluate a frozen submission through the [private evaluation workflow](../../../docs/private-evaluation.md).
+This explicit route writes `scores.private.json`; the task's existing default scoring entry remains unchanged.
 
 ## Task at a glance
 
