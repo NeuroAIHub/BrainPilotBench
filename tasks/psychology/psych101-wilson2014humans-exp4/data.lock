@@ -1,0 +1,18 @@
+# Psych-101 public source only. Official gated Test is intentionally absent.
+# Original public source provenance (no longer fetched by this lock):
+#   uri: hf://datasets/marcelbinz/Psych-101@611565c66395e2787cd7e3305149bb75dc138024/prompts_training.jsonl
+#   sha256: 7a370a94084acd6f73f20d6559214683cfadcab8a1f69e369df285ba75ccef01
+#   bytes: 859179475
+datasets:
+  - name: train.jsonl
+    scope: public
+    uri: hf://datasets/BrainPilot-Bench/Tasks-Data-Public@f50618208e3e748a8a16dfb6138e335f033d603c/tasks/psychology/psych101-wilson2014humans-exp4/public/train.jsonl
+    sha256: fe149743bd7e488dfa907d1bfca13d22091e445274542440e341bd41c4db41d6
+    bytes: 3853242
+    format: jsonl
+  - name: valid.jsonl
+    scope: public
+    uri: hf://datasets/BrainPilot-Bench/Tasks-Data-Public@f50618208e3e748a8a16dfb6138e335f033d603c/tasks/psychology/psych101-wilson2014humans-exp4/public/valid.jsonl
+    sha256: 4d1069a3204b1f9dd985472794600ac1d5b90ab9ae3980bbbe50eefa6659433c
+    bytes: 963293
+    format: jsonl
