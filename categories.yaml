@@ -2,6 +2,34 @@
 # 且其 scorer 产出的 metric 覆盖该集(validate 校验)。leaderboard 按 category 分组出表。
 survey-writing:
   metrics: [correctness, completeness, methodology, presentation]
+eeg-native-classification:
+  metrics: [balanced_accuracy]
+eeg-native-regression:
+  metrics: [BinnedMAE]
+intracortical-regression:
+  metrics: [R2_variance_weighted]
+ieeg-finger-regression:
+  metrics: [pearson_r]
+ieeg-classification:
+  metrics: [balanced_accuracy]
+intracortical-handwriting:
+  metrics: [WER]
+intracortical-birdsong:
+  metrics: [normalized_spectrogram_MSE]
+psychology-behavior:
+  metrics: [mean_response_nll]
+mouse-behavior-classification:
+  metrics: [F1]
+mouse-representation-classification:
+  metrics: [F1]
+mouse-supervised-segmentation:
+  metrics: [macro_f1]
+multi-animal-tracking:
+  metrics: [mota, idf1]
+mri-brain-age:
+  metrics: [test_mae]
+structure-function-divergence:
+  metrics: [score]
 exec-data-analysis:
   metrics: [rows_ok]
 neural-analysis:

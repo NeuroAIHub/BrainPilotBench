@@ -2,107 +2,82 @@
 
 <h1><img src="https://brainpilot.chat/images/brainpilot-icon-light.png" alt="BrainPilot icon" height="42"/> BrainPilotBench</h1>
 
-<p><strong>Evaluating agents for brain science research.</strong></p>
+<p><strong>Evaluating AI agents on neuroscience and behavioral research tasks.</strong></p>
 
 <p>
-BrainPilotBench is an open evaluation framework and curated task suite for testing whether
-agents can complete real brain science workflows and produce verifiable research artifacts.
+  <strong>v1 task collection</strong> &nbsp;·&nbsp; <strong>118 tasks</strong> &nbsp;·&nbsp; <strong>7 data categories</strong>
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/status-v0-orange.svg?style=flat-square" alt="Status: v0"/>
   <img src="https://img.shields.io/badge/Node.js-%E2%89%A522-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22"/>
-  <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT license"/>
-  <a href="https://arxiv.org/abs/2607.15079"><img src="https://img.shields.io/badge/Paper-arXiv%3A2607.15079-B31B1B?style=flat-square" alt="BrainPilot technical report"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Code-MIT-blue.svg?style=flat-square" alt="Code license MIT"/></a>
+  <a href="https://arxiv.org/abs/2607.15079"><img src="https://img.shields.io/badge/v0_report-arXiv%3A2607.15079-B31B1B?style=flat-square" alt="v0 technical report"/></a>
 </p>
 
 <p>
-  <a href="#reference-evaluation">Results</a> ·
-  <a href="https://brainpilot.chat/bench">Leaderboard</a> ·
+  <a href="#project-news">News</a> ·
   <a href="#task-suite">Tasks</a> ·
   <a href="#quick-start">Quick Start</a> ·
-  <a href="#evaluate-your-agent">Evaluate Your Agent</a> ·
-  <a href="#citation">Citation</a> ·
-  <a href="https://huggingface.co/datasets/BrainPilot-Bench/Tasks-Data-Public">Public Data</a>
+  <a href="#evaluate-your-agent">Evaluation</a> ·
+  <a href="#brainpilotbench-v0-results">Results</a> ·
+  <a href="#citation">Citation</a>
 </p>
 
 </div>
 
----
+Agents use real datasets to build models and analyses, then submit code, trained models, or other task-defined outputs for evaluation.
+Each task provides a research question, data access, an environment, a submission format, and a scoring protocol.
 
-## 📰 News
+## Project news
 
-- **2026-07-18** — BrainPilot was showcased at the “Intelligence in the Physical World” Science Forum at WAIC 2026. Follow us for the latest updates.
-- **2026-07-17** — BrainPilotBench-v0 was released as open source. It provides four real brain-science tasks for agent-agnostic, artifact-based evaluation of the code, figures, models, and reports produced by scientific agents.
-
-BrainPilotBench evaluates systems that search and synthesize neuroscience literature,
-analyze neural and behavioral data, write code, and produce figures, models, and reports.
-The interface is agent-agnostic: any system that completes a task and returns a valid
-submission bundle can be evaluated.
-
-> [!IMPORTANT]
-> **BrainPilotBench-v0 is preliminary because the current public suite contains four tasks.**
-> All four have completed runs in the technical report. The package is not yet published
-> to npm; use a source checkout.
-
-## Why BrainPilotBench
-
-| Real research workflows | Artifact-first evaluation | Comparable scoring | Evaluation integrity |
-|---|---|---|---|
-| Tasks use neuroscience literature, neural data, code, figures, and structured results. | Systems are judged by the deliverables they produce, not by a required architecture. | Each task defines its required artifacts, metrics, and grader. | Pinned data, held-out evaluation, provenance, and frozen task versions reduce leakage and drift. |
-
-The benchmark asks one central question:
-
-> **Did the agent produce useful, verifiable brain science research artifacts under the task contract?**
-
-## Reference evaluation
-
-The [BrainPilot technical report](https://arxiv.org/abs/2607.15079) evaluates seven
-harness–backbone configurations across all four BrainPilotBench-v0 tasks. BrainPilot
-matched or approached the strongest evaluated configurations on multiple tasks, with
-a performance–cost trade-off across backbones.
-
-<p align="center">
-  <img src="assets/readme/brainpilotbench-v0-results.png" alt="BrainPilotBench-v0 performance, cost, and resource-use comparison across four completed tasks" width="100%"/>
-</p>
-
-Except for the BrainPilot RSC result, which follows the report's stated selection of the
-higher of two runs, all results are single runs. <code>F</code> denotes the absence of a
-valid primary score and is distinct from <code>0.00</code>. These are reference runs from
-the technical report.
-
-<p align="center">
-  <a href="https://brainpilot.chat/bench#leaderboard"><strong>Explore the BrainPilotBench-v0 evaluation →</strong></a>
-</p>
+- **v1 collection · October–November 2026.** The expansion adds 114 tasks across EEG, psychology, mouse behavior, MRI, connectomics, and invasive recordings. Together with four retained v0 tasks, the collection contains 118 tasks across seven categories. The update includes unified public downloads and separate private evaluation workflows. See the [task suite](#task-suite).
+- **July 2026.** BrainPilotBench-v0 became open source with four neuroscience tasks and an agent-independent evaluation framework. Its [reference results](#brainpilotbench-v0-results) remain available.
 
 ## Task suite
 
-BrainPilotBench-v0 contains four canonical public tasks:
+| Data category | Tasks | Research problems |
+|---|---:|---|
+| [EEG](tasks/eeg/README.md) | 25 | Motor imagery, evoked responses, sleep staging, and other scalp-EEG classification problems |
+| [Psychology](tasks/psychology/README.md) | 76 | Models of participants' choices and responses |
+| [Mouse behavior](tasks/animal-behavior/README.md) | 6 | CalMS21 behavior classification and transfer, MABe22 representation evaluation and supervised behavior segmentation, and SAM2Mice identity tracking |
+| MRI | 2 | [Structural-MRI age prediction](tasks/mri/brain-age-mri/README.md) and [fMRI tonic-pain prediction](tasks/mri/tops-fmri/README.md) |
+| [Connectomics](tasks/connectomics/celegans-structure-function-divergence/README.md) | 1 | Anatomical connectivity and measured signal propagation in C. elegans |
+| [Calcium imaging](tasks/calcium-imaging/neuro-rsc-place-cell/README.md) | 1 | Place-cell analysis and decoding from calcium imaging and behavior |
+| [Invasive recordings](docs/invasive-task-preparation.md) | 7 | Finger movement, film conditions, motor output, handwriting, and birdsong from ECoG, sEEG, and intracortical recordings |
+| **Total** | **118** | **114 additions and four retained v0 tasks** |
 
-| Task | Capability | Compute | Primary scoring |
-|---|---|---|---|
-| [<code>neuro-rsc-place-cell</code>](tasks/neuro-rsc-place-cell/README.md) | RSC calcium imaging, virtual-reality behavior, place-cell analysis, and decoding | CPU | Deterministic checks + human rubric |
-| [<code>tops-fmri</code>](tasks/tops-fmri/README.md) | Functional-connectivity modeling and held-out tonic-pain prediction | CPU | Study4 Pearson r + Study5 AUC |
-| [<code>bciciv-2a</code>](tasks/bciciv-2a/README.md) | Four-class motor-imagery EEG decoding | GPU | Held-out accuracy + Cohen's kappa |
-| [<code>sleep-edf</code>](tasks/sleep-edf/README.md) | Five-class sleep staging | GPU | Held-out Cohen's kappa + per-class recall |
+### Example tasks
 
-Task-specific setup, data requirements, prompts, expected artifacts, and scoring details
-are documented in each task directory.
+| Research question | Agent output | Evaluation |
+|---|---|---|
+| [Can trial history predict the next casino choice?](tasks/psychology/psych101-lefebvre2017behavioural-exp1/README.md) | A saved model that predicts response probabilities | Participant-disjoint splits, mean negative log-likelihood per response |
+| [Can structural MRI predict age?](tasks/mri/brain-age-mri/README.md) | An inference program that predicts age in years | Held-out participants, mean absolute error in years |
+| [Can ECoG predict finger movement?](tasks/ieeg/ieeg-finger-flexion-bciciv4/README.md) | A saved decoder of five finger-flexion trajectories | Guarded chronological split, mean Pearson correlation across three participants and four scored fingers |
 
-Public task data are available from
-[BrainPilot-Bench/Tasks-Data-Public](https://huggingface.co/datasets/BrainPilot-Bench/Tasks-Data-Public).
-Evaluator-only data remain gated and are never exposed to an agent run.
+### Evaluation status
+
+> [!IMPORTANT]
+> **Agent benchmark results for the 114 new v1 tasks are pending.**
+> Data checks and fixed-reference runs cover selected workflows. Published Agent results cover the four original v0 tasks.
+
+Individual task READMEs specify the splits, metrics, and validation evidence.
+FALCON-derived tasks use BrainPilotBench splits and report adapted-protocol scores.
+The [collection guide](docs/shared-task-collection.md) documents reference checks, retained protocols, and candidates excluded from the runnable count.
+The [catalog](tasks/catalog.json) lists task IDs and availability.
+
+### v1 data access
+
+Public data cover **117 of 118 tasks**, including all six mouse tasks.
+Each hosted task uses `tasks/<category>/<task-id>/public/`, with revisions, sizes, and hashes pinned in its `data.lock`.
+H1 requires original-source preparation under its Data Use Agreement. Browse the [public Hugging Face collection](https://huggingface.co/datasets/BrainPilot-Bench/Tasks-Data-Public/tree/main/tasks).
+
+Private evaluator packages cover 35 tasks, with three retained tasks using legacy private routes.
+Evaluator-only inputs stay outside Agent workspaces. See the [data preparation guide](docs/data-preparation.md) and [private evaluation guide](docs/private-evaluation.md).
 
 ## Quick start
 
-### Requirements
-
-- [Node.js](https://nodejs.org/) 22 or newer
-- npm
-- Git
-- Any task-specific Python, CPU, GPU, or storage requirements listed in its task README
-
-Clone and build:
+Install Node.js 22 or newer, npm, and Git.
+The main branch contains the complete v1 collection described here.
 
 ~~~bash
 git clone https://github.com/NeuroAIHub/BrainPilotBench.git
@@ -112,113 +87,84 @@ npm run build
 npm link
 ~~~
 
-Run the zero-key example:
+### Check the installation
+
+Verify and score the supplied example submission, then list the available tasks.
+This example checks the submission and scoring commands.
 
 ~~~bash
 bp-bench submit verify examples/submission
 bp-bench score examples/submission
 bp-bench leaderboard examples
-~~~
-
-List the current tasks:
-
-~~~bash
 bp-bench list
 ~~~
 
-Before starting a full task, read its linked README and run:
+### Prepare a research task
+
+Start with the [fMRI tonic-pain task guide](tasks/mri/tops-fmri/README.md).
+Install its task-specific environment, then check requirements and fetch public data.
 
 ~~~bash
 bp-bench doctor tops-fmri
 bp-bench fetch tops-fmri --public
 ~~~
 
-## How it works
-
-~~~mermaid
-flowchart LR
-    A["Task specification"] --> B["Agent or harness"]
-    B --> C["Submission bundle"]
-    C --> D["Contract verification"]
-    D --> E["Task-declared scorer"]
-    E --> F["Scores and coverage"]
-~~~
-
-1. A task defines the research goal, inputs, prompts, and required artifacts.
-2. An agent works in its native environment and produces a submission bundle.
-3. BrainPilotBench verifies that the bundle satisfies the task contract.
-4. The task-declared grader evaluates the submitted artifacts.
-5. Scores retain coverage and run-state information so missing measurements are not
-   silently converted to zero.
+Each task README specifies its Python, compute, storage, submission, and scoring requirements.
 
 ## Evaluate your agent
 
-BrainPilotBench provides three adapters:
-
-| Adapter | Use case |
-|---|---|
-| <code>brainpilot</code> | A running BrainPilot deployment |
-| <code>command</code> | A local agent command |
-| <code>manual</code> | Any other harness using a prepared workspace and resume step |
-
-For an agent-independent manual handoff:
-
-~~~bash
-bp-bench run <task-id> --adapter manual --agent my-agent@1
+~~~mermaid
+flowchart LR
+    A["Task and public data"] --> B["Agent builds a model or analysis"]
+    B --> C["Submitted outputs"]
+    C --> D["Task-specific evaluation"]
 ~~~
 
-Run your agent in the printed workspace, then execute the printed resume command. Verify
-and score the resulting bundle:
+The `manual` adapter lets an agent work in a prepared workspace.
+The `command` adapter runs a local agent command. Use `--adapter brainpilot` for a running BrainPilot deployment.
+
+~~~bash
+bp-bench run <task-id> --adapter manual --agent my-agent@1 --fetch \
+  --workspace /absolute/outside-git/workspace
+~~~
+
+Run your agent in the printed workspace, then execute the printed resume command.
+Verify the resulting submission and use the task README's scoring command, including its required isolation and environment options.
 
 ~~~bash
 bp-bench submit verify "runs/<run-id>"
-bp-bench score "runs/<run-id>"
 ~~~
 
-To run against BrainPilot:
+Scoring records the task metrics, coverage, and run state. Missing scores and valid zero scores have distinct states.
+Maintainers use the private evaluation guide for held-out scoring of frozen submissions.
+For the retained fMRI task, gated data access starts with `bp-bench fetch tops-fmri --private`.
 
-~~~bash
-bp-bench run <task-id> \
-  --adapter brainpilot \
-  --base-url http://127.0.0.1:9001 \
-  --workspace-root /absolute/path/to/workspaces \
-  --agent brainpilot@<commit>
-~~~
+<a id="reference-evaluation"></a>
 
-The built-in adapters all produce the same submission-bundle contract. This keeps task
-scoring independent of the agent language, model provider, and orchestration framework.
+## BrainPilotBench-v0 results
 
-## Scoring and integrity
+The technical report compares seven agent framework and model configurations across the four original tasks.
+The figure reports performance, cost, and resource use. See the [v0 technical report](https://arxiv.org/abs/2607.15079).
 
-- Each task declares its required artifacts and grader.
-- Deterministic metrics, held-out evaluation, and expert rubrics are used where appropriate.
-- A valid score of <code>0.00</code>, an unscored run, and a metric that does not apply are
-  represented as different states.
-- Public inputs are pinned by content hash; evaluator-only inputs remain outside the agent
-  workspace.
-- Official results are produced from preserved artifacts and run metadata rather than
-  accepted as self-reported numbers.
+<p align="center">
+  <img src="assets/readme/brainpilotbench-v0-results.png" alt="BrainPilotBench-v0 performance, cost, and resource-use comparison across four tasks" width="100%"/>
+</p>
 
-Maintainers with gated evaluator access follow the task-specific instructions; for example,
-<code>bp-bench fetch tops-fmri --private</code>. Private inputs are never staged in the agent
-workspace.
+Results are single runs, except for BrainPilot RSC, which uses the higher of two runs as stated in the report.
+`F` denotes the absence of a valid primary score. A score of `0.00` is a valid result.
+Explore the [v0 leaderboard](https://brainpilot.chat/bench#leaderboard).
 
-## Documentation and contributing
+## Documentation and contributions
 
-- Start with the [task-specific READMEs](#task-suite) for setup and evaluation instructions.
-- See [CONTRIBUTING.md](CONTRIBUTING.md) to propose tasks or contribute framework changes.
-- See [SECURITY.md](SECURITY.md) to report a vulnerability.
-- Open a [Task Proposal](https://github.com/NeuroAIHub/BrainPilotBench/issues/new?template=task-proposal.yml)
-  for a new brain science workflow.
-
-BrainPilotBench is a curated benchmark. Maintainers review scientific construct validity,
-data provenance, scoring design, and contamination risk before adding a task.
+- [Collection guide](docs/shared-task-collection.md) — protocols, validation coverage, and task reuse across independent EEG and psychology research projects.
+- [Data preparation](docs/data-preparation.md) and [private evaluation](docs/private-evaluation.md) — downloads, access restrictions, and evaluator setup.
+- [Mouse tasks](docs/mouse-task-preparation.md), [SAM2Mice tracking](docs/sam2mice-tracking-preparation.md), and [invasive recordings](docs/invasive-task-preparation.md) — source-specific preparation and scoring.
+- [Contributing](CONTRIBUTING.md) — task requirements and framework development. Submit a [task proposal](https://github.com/NeuroAIHub/BrainPilotBench/issues/new?template=task-proposal.yml) for scientific review.
+- [Security policy](SECURITY.md) — vulnerability reporting.
 
 ## Citation
 
-If BrainPilotBench has helped your work, we welcome you to cite our work!
-
-If you use BrainPilotBench-v0 or its reference evaluation, cite the technical report:
+For BrainPilotBench-v0 or its reference evaluation, cite the technical report.
 
 ~~~bibtex
 @misc{li2026brainpilotautomatingbraindiscovery,
@@ -235,28 +181,13 @@ If you use BrainPilotBench-v0 or its reference evaluation, cite the technical re
 }
 ~~~
 
-For reproducibility, also report the repository commit, task IDs and versions, and the
-evaluated harness–model configuration.
+For v1 tasks, also cite the source datasets listed in each task README.
+Report the repository commit, task IDs, scientific protocol versions, and agent framework and model configuration.
 
-## Community
+## License and contact
 
-Questions, ideas, or just want to say hi? Join the BrainPilot community:
+Framework code uses the [MIT license](LICENSE). Datasets retain their source-specific terms and citation requirements.
+Read each task's data terms before use. BCI IV-4 has no CC or Apache redistribution claim in this repository.
 
-- 💬 **[Join the BrainPilot Slack →](https://join.slack.com/t/brainpilot/shared_invite/zt-43pbjtuz5-AiuRez0RIYkzhIsmDQtv8A)**
-- 🪶 **[Join the BrainPilot Feishu group →](https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=0far82db-f790-412e-9217-58ae67df4313)**
-- 📧 **Contact:** [thu_neuroai@mail.tsinghua.edu.cn](mailto:thu_neuroai@mail.tsinghua.edu.cn)
-
-You can also [open an issue](https://github.com/NeuroAIHub/BrainPilot/issues/new/choose)
-or start a discussion.
-
-## License
-
-The framework package is licensed under MIT.
-
----
-
-<div align="center">
-
-**Build agents for brain science research that can be tested, compared, and trusted.**
-
-</div>
+Join the [Slack](https://join.slack.com/t/brainpilot/shared_invite/zt-43pbjtuz5-AiuRez0RIYkzhIsmDQtv8A) or [Feishu](https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=0far82db-f790-412e-9217-58ae67df4313) community.
+For questions, [open an issue](https://github.com/NeuroAIHub/BrainPilotBench/issues/new/choose) or [contact the team](mailto:thu_neuroai@mail.tsinghua.edu.cn).

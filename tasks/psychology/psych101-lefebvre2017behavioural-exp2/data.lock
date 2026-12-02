@@ -1,0 +1,18 @@
+# Psych-101 public source only. Official gated Test is intentionally absent.
+# Original public source provenance (no longer fetched by this lock):
+#   uri: hf://datasets/marcelbinz/Psych-101@611565c66395e2787cd7e3305149bb75dc138024/prompts_training.jsonl
+#   sha256: 7a370a94084acd6f73f20d6559214683cfadcab8a1f69e369df285ba75ccef01
+#   bytes: 859179475
+datasets:
+  - name: train.jsonl
+    scope: public
+    uri: hf://datasets/BrainPilot-Bench/Tasks-Data-Public@f50618208e3e748a8a16dfb6138e335f033d603c/tasks/psychology/psych101-lefebvre2017behavioural-exp2/public/train.jsonl
+    sha256: e58487c52c046f881c746ced627aac97016132fd0130b0b6a61e8bd5193ef0f1
+    bytes: 267424
+    format: jsonl
+  - name: valid.jsonl
+    scope: public
+    uri: hf://datasets/BrainPilot-Bench/Tasks-Data-Public@f50618208e3e748a8a16dfb6138e335f033d603c/tasks/psychology/psych101-lefebvre2017behavioural-exp2/public/valid.jsonl
+    sha256: c035c7d3c1747b91ad8eb84d0f2ade0f0c8fbcaccf5e8bf75b88b52205ad52da
+    bytes: 72033
+    format: jsonl
