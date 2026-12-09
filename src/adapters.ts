@@ -1,7 +1,7 @@
 /** Reusable adapters for BrainPilot, local commands, and manual agents. */
 import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { Task } from "./task.js";
 import { BenchRunner, type RunResult } from "./runner.js";
 import { prepareWorkspace, syntheticRunResult } from "./workflow.js";
@@ -151,6 +151,13 @@ export class CommandAdapter implements AgentAdapter {
     if (isolation.mode === "docker") {
       materializeSymlinks(this.opts.workspaceDir);
       const readonlyInputs = readdirSync(this.opts.workspaceDir).map((entry) => join(this.opts.workspaceDir, entry));
+      if (task.meta.category === "brainscore-layer-selection") {
+        const socket = process.env.BPB_BRAINSCORE_SOCKET;
+        if (!socket || basename(socket) !== "brain-score.sock" || !lstatSync(socket, { throwIfNoEntry: false })?.isSocket()) {
+          throw new Error("set BPB_BRAINSCORE_SOCKET to this run's listening brain-score.sock");
+        }
+        readonlyInputs.push(realpathSync(socket));
+      }
       const result = await (this.opts.dockerExecutor ?? runDockerIsolated)({
         ...isolation,
         command: this.opts.command,

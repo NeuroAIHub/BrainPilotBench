@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Regenerate public catalog metadata. This command never runs task code. */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverTaskDirs } from "../dist/discover.js";
@@ -23,6 +24,9 @@ const referenceChecks = new Set([
   "eeg-mi-bnci2014", "psych101-lefebvre2017behavioural-exp1",
   "celegans-structure-function-divergence", "brain-age-mri",
 ]);
+const brainScoreRuns = read(join(root, "tasks/alignment/validation.json")).tasks;
+const researchAcceptance = "tasks/alignment/research-validation.json";
+const researchRuns = read(join(root, researchAcceptance)).tasks;
 const tasks = [];
 const categories = loadCategories(root);
 const privateIncrement = validatePrivateEvaluatorIncrement(root);
@@ -44,7 +48,26 @@ for (const dir of discoverTaskDirs([join(root, "tasks")])) {
     evaluation_scope: publicOnly ? "public_validation_only" : "task_defined",
     primary_metric: task.meta.evaluation?.primaryMetric ?? null,
   };
+  if (Object.hasOwn(brainScoreRuns, id)) {
+    const verified = brainScoreRuns[id];
+    if (verified.version !== task.meta.version || verified.score_table_sha256 !== contract.score_table_sha256)
+      throw new Error(`${id}: recorded Brain-Score reference differs from the current task or score table`);
+    row.validation = "fixed_layer_cli_and_oracle_nop_passed";
+    row.validation_record = "tasks/alignment/validation.json";
+    row.evaluation_scope = "budgeted_development_and_owner_holdout";
+    row.agent_benchmark_results = "not_available";
+  }
   const mouseAccepted = readMouseAcceptance(root, task);
+  if (Object.hasOwn(researchRuns, id)) {
+    const run = researchRuns[id];
+    const digest = createHash("sha256").update(readFileSync(join(dir, "data.lock"))).digest("hex");
+    if (run.version !== task.meta.version || run.data_lock_sha256 !== digest || run.scorers_passed !== 2)
+      throw new Error(`${id}: stale Brain-Score research acceptance`);
+    row.validation = "dual_grader_cli_and_oracle_nop_passed";
+    row.validation_record = researchAcceptance;
+    row.evaluation_scope = "public_reproduction_and_owner_heldout_research";
+    row.agent_benchmark_results = "not_available";
+  }
   if (mouseAccepted) {
     row.validation = "local_fixed_reference_cli_and_isolation_passed";
     row.validation_record = mouseAccepted.record;
@@ -72,7 +95,8 @@ for (const dir of discoverTaskDirs([join(root, "tasks")])) {
   } else if (id === "falcon-h1-reach-grasp") {
     row.hosted_data_availability = "source_only";
   }
-  row.data_access = hostedPublic ? "pinned_public_snapshot"
+  row.data_access = row.domain === "alignment" && !publicDatasets.length ? "bundled_task_contract"
+    : hostedPublic ? "pinned_public_snapshot"
     : publicDatasets.some(d => d.uri.startsWith("local://"))
       ? "maintainer_package_required" : "pinned_source_download";
   const privateDatasets = task.datasets.filter(d => d.scope === "private");
@@ -137,15 +161,18 @@ const ids = new Set(tasks.map(t => t.task_id));
 if (ids.size !== tasks.length) throw new Error("Duplicate catalog task IDs");
 tasks.sort((a,b) => a.task_id.localeCompare(b.task_id));
 const catalog = {
-  schema: "brainpilotbench-task-collection/1", date: "2026-11-03",
+  schema: "brainpilotbench-task-collection/1", date: "2026-12-03",
   release_status: "integration_candidate_not_released",
-  validation_policy: "Four first-batch reference checks; version-bound local invasive, five pose-task and source-reviewed SAM2Mice tracking acceptances with fixed references and isolated owner Test interface checks; four deferred Airscope proposals are excluded from the active catalogue; no formal Agent results or historical private Test replay",
+  validation_policy: "Four first-batch reference checks; version-bound local invasive, five pose-task and source-reviewed SAM2Mice tracking acceptances with fixed references and isolated owner Test interface checks; Brain-Score fixed-layer submission and Oracle/NOP checks; four deferred Airscope proposals are excluded from the active catalogue; no formal Agent results or historical private Test replay",
   counts: {
     total: tasks.length, runnable: tasks.filter(t => t.entry_kind === "runnable").length,
     candidate: tasks.filter(t => t.entry_kind === "candidate").length,
     mouse_candidate: mouseCandidates.length,
     preparation_ready: tasks.filter(t => t.preparation_available).length,
-    representative_runs: referenceChecks.size + tasks.filter(t => ["local_fixed_reference_and_isolation_passed", "local_fixed_reference_cli_and_isolation_passed"].includes(t.validation)).length,
+    representative_runs: referenceChecks.size + tasks.filter(t => [
+      "local_fixed_reference_and_isolation_passed", "local_fixed_reference_cli_and_isolation_passed",
+      "fixed_layer_cli_and_oracle_nop_passed", "dual_grader_cli_and_oracle_nop_passed",
+    ].includes(t.validation)).length,
   }, tasks,
 };
 const text = JSON.stringify(catalog, null, 2) + "\n";

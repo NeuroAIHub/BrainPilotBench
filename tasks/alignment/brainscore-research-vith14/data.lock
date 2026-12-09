@@ -1,0 +1,42 @@
+{
+  "datasets": [
+    {
+      "name": "evidence",
+      "uri": "local://artifacts/brainpilotbench-research-v1/brainscore-research-vith14/evidence.json",
+      "bytes": 3945,
+      "sha256": "ecbdd878f0671c72bc8568a06d17f1e51b719e54434d3b11afe1c095c57cfb8e",
+      "scope": "public",
+      "path": "evidence.json"
+    },
+    {
+      "name": "dev",
+      "uri": "local://artifacts/brainpilotbench-research-v1/brainscore-research-vith14/dev.npz",
+      "bytes": 45905,
+      "sha256": "8488a61dab3c8c64a5ae36acfc5c1af46072af50fcdc9f3be81255fc536555df",
+      "scope": "public",
+      "path": "dev.npz"
+    },
+    {
+      "name": "challenge",
+      "uri": "local://artifacts/brainpilotbench-research-v1/brainscore-research-vith14/challenge.npz",
+      "bytes": 33660,
+      "sha256": "d76aa23d79d901cb20ab09df23fad638b8db3437f3130c5f82fce8af0149e30f",
+      "scope": "public",
+      "path": "challenge.npz"
+    },
+    {
+      "name": "test",
+      "uri": "local://artifacts/brainpilotbench-research-v1/brainscore-research-vith14/test.npz",
+      "bytes": 43799,
+      "sha256": "fb283671887073f117275547c0d3435ea07cae21175d954ad067c9342700b42d",
+      "scope": "private"
+    },
+    {
+      "name": "provenance",
+      "uri": "local://artifacts/brainpilotbench-research-v1/brainscore-research-vith14/provenance.json",
+      "bytes": 4753,
+      "sha256": "b631f0e9344a4447dd84710b0e9c92c063535f9ec62fee5d626b4a66646f2ce0",
+      "scope": "private"
+    }
+  ]
+}

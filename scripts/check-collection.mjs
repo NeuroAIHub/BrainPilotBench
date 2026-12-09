@@ -46,7 +46,7 @@ const baselinePsychRunnable = new Set([
   "psych101-steingroever2015data-exp3",
   "psych101-wilson2014humans-exp5",
 ]);
-const domains = new Set(["eeg", "psychology", "mri", "connectomics", ...mouseDomains, ...invasiveDomains]);
+const domains = new Set(["eeg", "psychology", "mri", "connectomics", "alignment", ...mouseDomains, ...invasiveDomains]);
 
 function fail(message) { errors.push(message); }
 function readJson(path, label) {
@@ -295,7 +295,8 @@ if (catalog) {
             : id === "falcon-h1-reach-grasp" ? "source_only" : undefined;
           if (entry.hosted_data_availability !== hostedAvailability)
             fail(`catalog ${id}: hosted public availability mismatch`);
-          const publicAccess = hostedPublic ? "pinned_public_snapshot" : access(publicDatasets);
+          const publicAccess = domain === "alignment" && !publicDatasets.length
+            ? "bundled_task_contract" : hostedPublic ? "pinned_public_snapshot" : access(publicDatasets);
           if (entry.data_access !== publicAccess)
             fail(`catalog ${id}: public data access mismatch`);
           if (invasive) {

@@ -91,9 +91,7 @@ export function validateTaskSchema(task: Task, reg: CategoryRegistry, opts: { he
 }
 
 /** 跑 task 的 exec scorer 对给定 bundle 打分;返回是否出了指标(!unscored)。 */
-async function execScores(task: Task, runDir: string): Promise<boolean> {
-  const spec = task.scorers.find((s) => s.kind === "exec-script");
-  if (!spec) return false;
+async function execScores(task: Task, runDir: string, spec: Task["scorers"][number]): Promise<boolean> {
   const scorer = getScorerModule("exec-script").build(spec, task);
   const ctx: ScoreContext = { task, runDir, events: [], signals: {}, workspaceFiles: () => [] };
   const r = await scorer(ctx);
@@ -123,10 +121,12 @@ export async function validateOracleNop(task: Task, _repoDir: string): Promise<V
   mkdirSync(join(nopBundle, "artifacts"), { recursive: true });
   try {
     await runSolution(task, oracleBundle);          // 生成参考产物进 oracleBundle/artifacts
-    const oracleOk = await execScores(task, oracleBundle);
-    if (!oracleOk) issues.push({ level: "error", msg: "Oracle 跑参考解未出指标——任务可能无解或 grader 太严" });
-    const nopOk = await execScores(task, nopBundle); // 空提交
-    if (nopOk) issues.push({ level: "error", msg: "NOP 空提交竟出了指标——grader 太松(啥都不干也过)" });
+    for (const spec of task.scorers.filter((s) => s.kind === "exec-script")) {
+      const oracleOk = await execScores(task, oracleBundle, spec);
+      if (!oracleOk) issues.push({ level: "error", msg: `Oracle 跑参考解未出指标 (${spec.script})` });
+      const nopOk = await execScores(task, nopBundle, spec);
+      if (nopOk) issues.push({ level: "error", msg: `NOP 空提交竟出了指标 (${spec.script})` });
+    }
   } finally {
     rmSync(oracleBundle, { recursive: true, force: true });
     rmSync(nopBundle, { recursive: true, force: true });

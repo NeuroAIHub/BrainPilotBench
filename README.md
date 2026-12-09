@@ -63,7 +63,8 @@ Each task provides a research question, data access, an environment, a submissio
 Individual task READMEs specify the splits, metrics, and validation evidence.
 FALCON-derived tasks use BrainPilotBench splits and report adapted-protocol scores.
 The [collection guide](docs/shared-task-collection.md) documents reference checks, retained protocols, and candidates excluded from the runnable count.
-The [catalog](tasks/catalog.json) lists task IDs and availability.
+The [catalog](tasks/catalog.json) lists task IDs and availability. This development branch adds ten [Brain-Score layer-selection tasks](tasks/alignment/README.md) and two [research pilots with independent reproduction and held-out research scores](tasks/alignment/research-pilots.md) after the 118-task v1 snapshot.
+The Brain-Score research participant archive is planned for Hugging Face. Until publication, obtain it from the benchmark operator. See [running Brain-Score on another machine](tasks/alignment/README.md#running-on-another-machine) for the participant and evaluator workflows.
 
 ### v1 data access
 

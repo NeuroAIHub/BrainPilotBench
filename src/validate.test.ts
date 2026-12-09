@@ -141,6 +141,28 @@ test("validateOracleNop: Oracle 出指标 + NOP 出不了 → 无 error", async 
   } finally { setValidateSandbox(null); rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("validateOracleNop checks both sides of every exec scorer", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "bpb-val-"));
+  mkdirSync(join(dir, "solution"));
+  mkdirSync(join(dir, "checks"));
+  writeFileSync(join(dir, "solution", "solution.sh"), "#!/bin/bash\n:");
+  const task = execTask(dir, "exec-data-analysis");
+  task.scorers.push({ kind: "exec-script", script: "checks/second.sh", parser: "json" });
+  for (const name of ["check.sh", "second.sh"]) writeFileSync(join(dir, "checks", name), "#!/bin/bash\n:");
+  setValidateSandbox({ run: async req => {
+    const second = req.args?.[0]?.endsWith("/second.sh");
+    const emits = second ? req.cwd.includes("bpb-nop-") : req.cwd.includes("bpb-oracle-");
+    const stdout = emits ? '>>>>> BPB_SCORES\n{"rows_ok":1}\n<<<<< BPB_SCORES' : "";
+    return { stdout, stderr: "", exitCode: 0, timedOut: false };
+  }});
+  try {
+    const errors = (await validateOracleNop(task, dir)).filter(i => i.level === "error");
+    assert.equal(errors.length, 2);
+    assert.ok(errors.some(i => /Oracle.*second\.sh/.test(i.msg)));
+    assert.ok(errors.some(i => /NOP.*second\.sh/.test(i.msg)));
+  } finally { setValidateSandbox(null); rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("validateOracleNop: Oracle 出不了指标 → error", async () => {
   const dir = mkdtempSync(join(tmpdir(), "bpb-val-"));
   writeTaskYaml(dir, true);

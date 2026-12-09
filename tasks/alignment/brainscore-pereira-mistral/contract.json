@@ -1,0 +1,15 @@
+{
+  "task_id": "brainscore-pereira-mistral",
+  "source_task_id": "Pereira2018.384sentences-ridge",
+  "model": "mistral-7b",
+  "modality": "language",
+  "target": "language_system",
+  "official_layer": 31,
+  "development": "Raw Pereira 243-sentence story-grouped ridge correlation",
+  "holdout": "Pereira 384-sentence ceiling-normalized ridge score",
+  "score_table_sha256": "609659d47c91cb016cd789085782fee21a7508c4a8139985dde566e673e826e6",
+  "layer_count": 32,
+  "query_budget": 4,
+  "development_benchmark_id": "Pereira2018.243sentences-ridge",
+  "upstream_commit": "cc9f623151b5e64be1919c8a8a8b08edc317b784"
+}

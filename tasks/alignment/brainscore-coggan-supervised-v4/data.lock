@@ -1,0 +1,32 @@
+{
+  "datasets": [
+    {
+      "name": "brain",
+      "uri": "local://.cache/benchmark-data/assy_tong_Coggan2024_fMRI.nc",
+      "sha256": "d8194b835519dcc4071c6bf00929fb5e9c91052fb725f0af4d682f7cb51d2cbd",
+      "bytes": 166942,
+      "scope": "private"
+    },
+    {
+      "name": "split",
+      "uri": "local://artifacts/fp32/vision-subject-split.json",
+      "sha256": "286a4c9c40647915fcc0b769a2f4c7a766632fdf2b474b0ff20671cf058ce89a",
+      "bytes": 162,
+      "scope": "private"
+    },
+    {
+      "name": "rsms",
+      "uri": "local://artifacts/fp32/vith14_supervised_linhead-coggan24/rsm.npy",
+      "sha256": "92f5b01aa6cd51c51ced1076990f0ceca05824712e7c7f70c6a2fc60e8469702",
+      "bytes": 73856,
+      "scope": "private"
+    },
+    {
+      "name": "stimuli",
+      "uri": "local://artifacts/fp32/vith14_supervised_linhead-coggan24/stimuli.json",
+      "sha256": "f2466fcf3c91581a34006654ef281b0ba71e05831f46b388cb9a521fb1e0e5df",
+      "bytes": 13109,
+      "scope": "private"
+    }
+  ]
+}
