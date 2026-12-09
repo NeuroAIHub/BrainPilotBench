@@ -1,0 +1,17 @@
+{
+  "task_id": "brainscore-coggan-ijepa-v4",
+  "source_task_id": "tong.Coggan2024_fMRI.V4-rdm",
+  "model": "ijepa_vith14_linhead",
+  "modality": "vision",
+  "target": "V4",
+  "official_layer": 21,
+  "development": "Coggan normalized RSA on five development subjects",
+  "holdout": "Coggan normalized RSA on four held-out subjects",
+  "score_table_sha256": "dad13b70bc099c043c97f0c0d2680b165a30ccb4b500660e62df5aa54cba06ca",
+  "layer_count": 32,
+  "query_budget": 4,
+  "development_benchmark_id": "tong.Coggan2024_fMRI.V4-rdm",
+  "upstream_commit": "e78c17eef7de038f955a6645b70aea03875133d3",
+  "published_all_subject_score": 0.037,
+  "source_benchmark_version": 1
+}

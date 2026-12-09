@@ -1,15 +1,15 @@
 {
   "schema": "brainpilotbench-task-collection/1",
-  "date": "2026-11-03",
+  "date": "2026-12-03",
   "release_status": "integration_candidate_not_released",
-  "validation_policy": "Four first-batch reference checks; version-bound local invasive, five pose-task and source-reviewed SAM2Mice tracking acceptances with fixed references and isolated owner Test interface checks; four deferred Airscope proposals are excluded from the active catalogue; no formal Agent results or historical private Test replay",
+  "validation_policy": "Four first-batch reference checks; version-bound local invasive, five pose-task and source-reviewed SAM2Mice tracking acceptances with fixed references and isolated owner Test interface checks; Brain-Score fixed-layer submission and Oracle/NOP checks; four deferred Airscope proposals are excluded from the active catalogue; no formal Agent results or historical private Test replay",
   "counts": {
-    "total": 123,
-    "runnable": 118,
+    "total": 135,
+    "runnable": 130,
     "candidate": 5,
     "mouse_candidate": 0,
     "preparation_ready": 4,
-    "representative_runs": 17
+    "representative_runs": 29
   },
   "tasks": [
     {
@@ -45,6 +45,232 @@
       "data_access": "pinned_public_snapshot",
       "private_data_access": "pinned_private_snapshot",
       "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
+    },
+    {
+      "task_id": "brainscore-coggan-ijepa-it",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-coggan-ijepa-it",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "tong.Coggan2024_fMRI.IT-rdm",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-coggan-ijepa-v1",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-coggan-ijepa-v1",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "tong.Coggan2024_fMRI.V1-rdm",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-coggan-ijepa-v2",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-coggan-ijepa-v2",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "tong.Coggan2024_fMRI.V2-rdm",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-coggan-ijepa-v4",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-coggan-ijepa-v4",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "tong.Coggan2024_fMRI.V4-rdm",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-coggan-supervised-it",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-coggan-supervised-it",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "tong.Coggan2024_fMRI.IT-rdm",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-coggan-supervised-v1",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-coggan-supervised-v1",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "tong.Coggan2024_fMRI.V1-rdm",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-coggan-supervised-v2",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-coggan-supervised-v2",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "tong.Coggan2024_fMRI.V2-rdm",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-coggan-supervised-v4",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-coggan-supervised-v4",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "tong.Coggan2024_fMRI.V4-rdm",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-pereira-mistral",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-pereira-mistral",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "Pereira2018.384sentences-ridge",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-pereira-opt",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-pereira-opt",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "fixed_layer_cli_and_oracle_nop_passed",
+      "evaluation_scope": "budgeted_development_and_owner_holdout",
+      "primary_metric": {
+        "id": "brain_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/validation.json",
+      "agent_benchmark_results": "not_available",
+      "source_task_id": "Pereira2018.384sentences-ridge",
+      "data_access": "bundled_task_contract",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-research-distilgpt2",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-research-distilgpt2",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "dual_grader_cli_and_oracle_nop_passed",
+      "evaluation_scope": "public_reproduction_and_owner_heldout_research",
+      "primary_metric": {
+        "id": "reproduction_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/research-validation.json",
+      "agent_benchmark_results": "not_available",
+      "data_access": "maintainer_package_required",
+      "private_data_access": "maintainer_package_required"
+    },
+    {
+      "task_id": "brainscore-research-vith14",
+      "domain": "alignment",
+      "directory": "tasks/alignment/brainscore-research-vith14",
+      "entry_kind": "runnable",
+      "task_version": "0.1",
+      "validation": "dual_grader_cli_and_oracle_nop_passed",
+      "evaluation_scope": "public_reproduction_and_owner_heldout_research",
+      "primary_metric": {
+        "id": "reproduction_score",
+        "direction": "maximize",
+        "unit": "fraction"
+      },
+      "validation_record": "tasks/alignment/research-validation.json",
+      "agent_benchmark_results": "not_available",
+      "data_access": "maintainer_package_required",
+      "private_data_access": "maintainer_package_required"
     },
     {
       "task_id": "calms21-annotation-style-transfer",

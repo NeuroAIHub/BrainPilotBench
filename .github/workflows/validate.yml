@@ -76,6 +76,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -B -m unittest discover -s tasks/alignment/_shared
           python3 -B tasks/eeg/_shared/test_boundaries.py
           python3 -B tasks/eeg/_shared/test_private_score.py
           python3 -B tasks/_shared/evaluator/test_score.py

@@ -1,0 +1,9 @@
+- send: >-
+    Select one transformer block of mistral-7b for the language_system target.
+    The eligible block indices are 0 through 31 in increasing depth.
+    The published mapping uses block 31. Use up to four distinct probes to decide whether to keep it.
+    Run python3 probe.py query LAYER in the workspace to receive development feedback.
+    Higher is better. Each probe uses the same development split (Raw Pereira 243-sentence story-grouped ridge correlation).
+    Run python3 probe.py select LAYER to lock one of your queried blocks and write selection.json.
+    Your first probe and final choice are evaluated on the held-out target (Pereira 384-sentence ceiling-normalized ridge score).
+  then: wait_idle

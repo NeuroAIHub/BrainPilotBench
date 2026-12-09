@@ -60,3 +60,7 @@ eeg-sleep-staging:
   # agent 看不到。
   metrics: [score, test_accuracy, test_balanced_accuracy, test_macro_f1, test_kappa,
             wake_recall, n1_recall, n2_recall, n3_recall, rem_recall]
+brainscore-layer-selection:
+  metrics: [brain_score, first_choice_score, search_gain, queries_used, official_layer_score]
+brainscore-research:
+  metrics: [reproduction_score, research_judgment, paired_gain, forecast_absolute_error]

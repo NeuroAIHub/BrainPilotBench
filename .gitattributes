@@ -5,3 +5,5 @@
 *.md text
 *.yaml text
 *.yml text
+# The final TSV columns are empty for models from the other modality.
+tasks/alignment/coverage.tsv text whitespace=-blank-at-eol

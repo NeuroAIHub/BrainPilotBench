@@ -1,0 +1,12 @@
+{"model": "mistral-7b", "benchmark": "Pereira2018.243sentences-ridge", "version": 1, "scope": "official_full", "layer": 31, "score": 1.0}
+{"model": "mistral-7b", "benchmark": "Pereira2018.384sentences-ridge", "version": 1, "scope": "official_full", "layer": 31, "score": 0.7555557566790564}
+{"model": "opt-6.7b", "benchmark": "Pereira2018.243sentences-ridge", "version": 1, "scope": "official_full", "layer": 31, "score": 0.8695773424297313}
+{"model": "opt-6.7b", "benchmark": "Pereira2018.384sentences-ridge", "version": 1, "scope": "official_full", "layer": 31, "score": 0.6310423257096432}
+{"model": "ijepa_vith14_linhead", "benchmark": "tong.Coggan2024_fMRI.V1-rdm", "version": 1, "scope": "official_full", "layer": 5, "score": 0.04918433886235428}
+{"model": "ijepa_vith14_linhead", "benchmark": "tong.Coggan2024_fMRI.V2-rdm", "version": 1, "scope": "official_full", "layer": 13, "score": 0.09241942922324747}
+{"model": "ijepa_vith14_linhead", "benchmark": "tong.Coggan2024_fMRI.V4-rdm", "version": 1, "scope": "official_full", "layer": 21, "score": 0.03679219033173687}
+{"model": "ijepa_vith14_linhead", "benchmark": "tong.Coggan2024_fMRI.IT-rdm", "version": 1, "scope": "official_full", "layer": 31, "score": 0.31790215686597795}
+{"model": "vith14_supervised_linhead", "benchmark": "tong.Coggan2024_fMRI.V1-rdm", "version": 1, "scope": "official_full", "layer": 5, "score": 0.02099503773706512}
+{"model": "vith14_supervised_linhead", "benchmark": "tong.Coggan2024_fMRI.V2-rdm", "version": 1, "scope": "official_full", "layer": 13, "score": 0.08038757956896307}
+{"model": "vith14_supervised_linhead", "benchmark": "tong.Coggan2024_fMRI.V4-rdm", "version": 1, "scope": "official_full", "layer": 21, "score": 0.03858564336449181}
+{"model": "vith14_supervised_linhead", "benchmark": "tong.Coggan2024_fMRI.IT-rdm", "version": 1, "scope": "official_full", "layer": 31, "score": 0.5620997450956751}
