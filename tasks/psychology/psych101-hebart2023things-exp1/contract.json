@@ -6,6 +6,11 @@
   "source_task_version": "byte-next-20261012-v1",
   "source_public_sha256": "7a370a94084acd6f73f20d6559214683cfadcab8a1f69e369df285ba75ccef01",
   "source_public_bytes": 859179475,
+  "behavior_baselines_version": "behavior-baselines-v1",
+  "cognitive_baseline": {
+    "id": "OOO16",
+    "sha256": "027db7b92836b373478dbd83772745624574a9cbfc098b765b7a8741229a83aa"
+  },
   "split_seed": "development-split-0",
   "splits": {
     "train": {

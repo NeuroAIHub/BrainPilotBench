@@ -1,0 +1,1 @@
+{"experiment": "kumar2023disentangling/exp1.csv", "fit_ids_sha256": "a5e5348067724e55cc05c1048890c1de7268c2d06bb02dc89743869e5b070e91", "id": "NeighborMix", "parameters": {"weights": [0.7039852146962807, 0.17657922047425192, 0.11943556482946738]}, "train_sha256": "1d94892f102917a0e038890f4e22f16b14edb2a1e6683e45e145a259109241a6", "version": "cognitive-baselines-v1"}

@@ -177,14 +177,21 @@ class Worker:
 
 
 def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: float, image: str) -> dict:
+    grid_panel = False
+    if spec.get("behavior_baselines_version"):
+        from behavior_baselines import GRID, decisions
+        grid_panel = spec["experiment_id"] == GRID
     worker = Worker(stage, seed, image)
     losses = []
+    legal_losses = []
     try:
         for row in rows:
             ready = worker.request({"op": "new_participant"}, deadline)
             if ready != {"ready": True}:
                 raise ValueError("Model worker did not reset participant state")
             transcript = parse_transcript(row["text"])
+            if grid_panel:
+                grid_support = decisions(GRID, row["text"])
             for span in transcript.responses:
                 prefix = transcript.prefix_for(span.response_id)
                 if spec["response_space_profile"] == "byte_next_v1":
@@ -205,6 +212,10 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
                         if symbol != 256:
                             prior.append(symbol)
                     losses.append(math.fsum(token_losses) if all(math.isfinite(v) for v in token_losses) else math.inf)
+                    if grid_panel:
+                        _, legal, action = next(grid_support)
+                        if action in legal:
+                            legal_losses.append(losses[-1])
                 else:
                     options = displayed_options(prefix, spec)
                     if len(options) != spec["response_space_size"] or span.raw not in options:
@@ -218,15 +229,21 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
         if len(losses) != spec["splits"]["valid"]["responses"]:
             raise ValueError("Public validation response coverage changed")
         infinite = any(math.isinf(loss) for loss in losses)
-        return {"seed": seed, "nll": None if infinite else math.fsum(losses) / len(losses),
-                "infinite_nll": infinite, "responses": len(losses)}
+        result = {"seed": seed, "nll": None if infinite else math.fsum(losses) / len(losses),
+                  "infinite_nll": infinite, "responses": len(losses)}
+        if grid_panel:
+            legal_sum = math.fsum(legal_losses)
+            result["legal_responses"] = len(legal_losses)
+            result["legal_nll"] = legal_sum / len(legal_losses) if legal_losses and math.isfinite(legal_sum) else None
+        return result
     finally:
         worker.close()
 
 
 def score(bundle: Path, public_dir: Path, spec: dict, image: str) -> tuple[dict, dict]:
     checked_split(public_dir / "valid.jsonl", spec, "valid")
-    rows = [json.loads(line) for line in (public_dir / "valid.jsonl").open(encoding="utf-8")]
+    with (public_dir / "valid.jsonl").open(encoding="utf-8") as stream:
+        rows = [json.loads(line) for line in stream]
     if len(rows) != spec["splits"]["valid"]["rows"]:
         raise ValueError("Public participant count changed")
     scoring_minutes = spec.get("scoring_timeout_min", 30)
@@ -260,6 +277,32 @@ def score(bundle: Path, public_dir: Path, spec: dict, image: str) -> tuple[dict,
               "inference_image": image, "labels_mounted_into_worker": False,
               "inference_protocol": spec["response_space_profile"],
               "metric_version": spec.get("metric_version", "closed-categorical-v1")}
+    if "behavior_baselines_version" in spec:
+        from behavior_baselines import VERSION, evaluate, fit
+        if spec["behavior_baselines_version"] != VERSION:
+            raise ValueError("Unknown behavioral reference version")
+        # Recompute using trusted code and pinned data, never agent-reported scores.
+        references = evaluate(public_dir, spec, fit(public_dir, spec), "valid")
+        detail["behavior_baselines"] = references
+        flat["baseline_outside_support"] = references["outside_support"]
+        if "grid_lapse" in references:
+            flat["grid_lapse_rate"] = references["grid_lapse"]["rate"]
+            flat["grid_revisits"] = references["revisits"]
+        for name in ("chance", "base_rate", "cognitive"):
+            for key in (f"{name}_nll", f"legal_{name}_nll"):
+                if references.get(key) is not None:
+                    flat[key] = references[key]
+        if "legal_responses" in results[0]:
+            if any(item["legal_responses"] != references["legal_responses"] for item in results):
+                raise ValueError("Grid response subsets differ")
+            if all(item["legal_nll"] is not None for item in results):
+                flat["legal_model_nll"] = math.fsum(item["legal_nll"] for item in results) / len(results)
+        # Full and unrevealed-only gains each use matching response sets.
+        for prefix, model_key in (("", "mean_response_nll"), ("legal_", "legal_model_nll")):
+            for name in ("base_rate", "cognitive"):
+                key = f"{prefix}{name}_nll"
+                if model_key in flat and key in flat:
+                    flat[f"{prefix}nll_gain_over_{name}"] = flat[key] - flat[model_key]
     return flat, detail
 
 

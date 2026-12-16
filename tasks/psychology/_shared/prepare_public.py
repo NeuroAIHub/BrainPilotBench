@@ -149,7 +149,9 @@ def prepare(contract_path: Path, output: Path, source: Path | None, published_di
                     shutil.copyfile(path, target / f"{split}.jsonl")
             else:
                 if source.is_symlink() or not source.is_file():
-                    raise ValueError("Missing or linked public source")
+                    task_id = spec.get("task_id", contract_path.parent.name)
+                    raise ValueError("Missing or linked public source and no cached splits. "
+                                     f"Run bp-bench fetch {task_id} --public")
                 stage_from_source(source, target, spec)
         for split in ("train", "valid"):
             checked_split(target / f"{split}.jsonl", spec, split)
@@ -158,16 +160,45 @@ def prepare(contract_path: Path, output: Path, source: Path | None, published_di
     print("Staged verified public package:", output)
 
 
+def stage_behavior_baselines(data: Path, spec: dict) -> None:
+    """Install fixed public research tools beside the data, never inside a model bundle."""
+    from behavior_baselines import VERSION, evaluate, fit
+    if spec.get("behavior_baselines_version") != VERSION:
+        raise ValueError("Wrong behavioral reference version")
+    dest = data.parent / "behavior_baselines"
+    with tempfile.TemporaryDirectory(dir=data.parent) as tmp:
+        stage = Path(tmp) / "behavior_baselines"
+        stage.mkdir()
+        # Expose reference scores, without handing the Agent a fitted solution.
+        shutil.copyfile(Path(__file__).with_name("report_baselines.py"), stage / "run.py")
+        frozen = fit(data, spec)
+        (stage / "frozen.json").write_text(json.dumps(frozen, sort_keys=True) + "\n")
+        for split in ("fit", "holdout", "valid"):
+            report = evaluate(data, spec, frozen, split, by_participant=True)
+            (stage / f"{split}.json").write_text(json.dumps(report, sort_keys=True, allow_nan=False) + "\n")
+        if dest.exists():
+            if dest.is_symlink() or not dest.is_dir() or any(
+                (dest / p.name).is_symlink() or not (dest / p.name).is_file()
+                or digest(dest / p.name) != digest(p) for p in stage.iterdir()
+            ):
+                raise ValueError("Behavioral references differ; use a fresh workspace")
+        else:
+            stage.rename(dest)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--contract", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--behavior-baselines", action="store_true")
     choice = p.add_mutually_exclusive_group(required=True)
     choice.add_argument("--source", type=Path)
     choice.add_argument("--published-dir", type=Path)
     a = p.parse_args()
     try:
         prepare(a.contract, a.output, a.source, a.published_dir)
+        if a.behavior_baselines:
+            stage_behavior_baselines(a.output, json.loads(a.contract.read_text()))
     except Exception as error:
         print(f"Public package preparation failed: {error}", file=sys.stderr)
         raise SystemExit(1)

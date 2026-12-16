@@ -10,6 +10,9 @@ examples/submission/scores.json
 .DS_Store
 # 内容寻址缓存默认在仓外(XDG)；防御性忽略意外落在仓内的缓存
 .cache/
+# Keep gated Psych-101 downloads out of source control, even before import.
+[Pp]sych-101-[Tt]est/
+prompts_testing*.jsonl
 # judge/provider 凭证只走环境变量，绝不进仓
 .env
 .env.*
