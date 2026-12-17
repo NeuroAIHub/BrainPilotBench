@@ -1,4 +1,4 @@
-# Psych-101 public source only. Official gated Test is intentionally absent.
+# Public development splits and an owner-only local Test binding. No Test download.
 # Original public source provenance (no longer fetched by this lock):
 #   uri: hf://datasets/marcelbinz/Psych-101@611565c66395e2787cd7e3305149bb75dc138024/prompts_training.jsonl
 #   sha256: 7a370a94084acd6f73f20d6559214683cfadcab8a1f69e369df285ba75ccef01
@@ -15,4 +15,10 @@ datasets:
     uri: hf://datasets/BrainPilot-Bench/Tasks-Data-Public@f50618208e3e748a8a16dfb6138e335f033d603c/tasks/psychology/psych101-hebart2023things-exp1/public/valid.jsonl
     sha256: 483d2df54bbaa5b334ec0f631bfd8fbf4f8187e09799b941605a6f41abd8559b
     bytes: 31732940
+    format: jsonl
+  - name: test.jsonl
+    scope: private
+    uri: local://tasks/psychology/psych101-hebart2023things-exp1/18b1ab7a61e0288285c888568d449b486f81b7d107397b10fdafb5e9cfc30b60/evaluator/test.jsonl
+    sha256: a8010d481498f98ffced84d324cf86dd8bf4a77a11ea1d7435a04d513588d7e4
+    bytes: 15991837
     format: jsonl

@@ -72,7 +72,7 @@ Public data cover **117 of 118 tasks**, including all six mouse tasks.
 Each hosted task uses `tasks/<category>/<task-id>/public/`, with revisions, sizes, and hashes pinned in its `data.lock`.
 H1 requires original-source preparation under its Data Use Agreement. Browse the [public Hugging Face collection](https://huggingface.co/datasets/BrainPilot-Bench/Tasks-Data-Public/tree/main/tasks).
 
-Private evaluator packages cover 35 tasks, with three retained tasks using legacy private routes.
+Hosted private evaluator packages cover 35 tasks. Six [Psych-101 tasks](tasks/psychology/local-data-isolation.md#private-test-scoring) use locally prepared Test files. Three retained tasks use legacy private routes.
 Evaluator-only inputs stay outside Agent workspaces. See the [data preparation guide](docs/data-preparation.md) and [private evaluation guide](docs/private-evaluation.md).
 
 ## Quick start

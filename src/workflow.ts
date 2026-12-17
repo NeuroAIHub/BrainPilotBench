@@ -64,10 +64,14 @@ export function assertAgentDataBoundary(task: Task): void {
 
 /** A private preparation/cache must never become an Agent workspace or ancestor mount. */
 export function assertNoEvaluatorWorkspace(workspace: string): void {
-  const markers = [".bpb-evaluator.json", ".bpb-preparing.json", ".bpb-private-cache.json", "PRIVATE_PREPARED.json"];
+  const markers = [".bpb-evaluator.json", ".bpb-preparing.json", ".bpb-private-cache.json", "PRIVATE_PREPARED.json",
+    "prompts_testing_t1.jsonl"];
   const root = resolve(workspace);
   const inspect = (dir: string) => {
-    if (markers.some((name) => existsSync(join(dir, name)))) throw new Error("evaluator data or cache cannot be used inside an Agent workspace");
+    const psychSplits = (existsSync(join(dir, "panel.csv")) && existsSync(join(dir, "manifest.json"))) ||
+      (basename(dir).startsWith("psych101-") && existsSync(join(dir, "test.jsonl")));
+    if (psychSplits || markers.some((name) => existsSync(join(dir, name))))
+      throw new Error("evaluator data or cache cannot be used inside an Agent workspace");
   };
   const ancestors = (path: string) => {
     for (let dir = path; ; dir = dirname(dir)) {

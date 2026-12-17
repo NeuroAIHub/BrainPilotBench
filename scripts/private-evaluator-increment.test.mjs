@@ -16,6 +16,8 @@ function copyEvidence() {
   const paths = new Set([INCREMENT_PATH, ...Object.keys(report.core_file_sha256)]);
   paths.add('reports/mouse-closeout-20261026/source-evaluator-compatibility.json');
   paths.add('src/evaluator-source.test.ts');
+  paths.add('reports/psych101-evaluator-compatibility.json');
+  paths.add('src/psych101-private.test.ts');
   for (const item of report.tasks) {
     paths.add(`${item.directory}/data.lock`);
     paths.add(`${item.directory}/evaluator.lock`);
@@ -107,5 +109,27 @@ test('source compatibility cannot hide an unbound evaluator edit', () => {
     const file = path.join(f.root, 'src/evaluator.ts');
     writeFileSync(file, readFileSync(file, 'utf8') + '\n// unbound edit\n');
     assert.throws(() => validatePrivateEvaluatorIncrement(f.root), /stale core code hash/);
+  } finally { f.cleanup(); }
+});
+
+test('Psych-101 compatibility binds only the four reviewed changes and their test', () => {
+  const f = copyEvidence();
+  try {
+    const name = 'reports/psych101-evaluator-compatibility.json';
+    const receipt = JSON.parse(readFileSync(path.join(f.root, name), 'utf8'));
+    const files = ['src/cli.ts', 'src/evaluator.ts', 'src/private-score.ts', 'src/workflow.ts'];
+    assert.deepEqual(Object.keys(receipt.files).sort(), files);
+    for (const file of [...files, receipt.test_path]) {
+      const target = path.join(f.root, file);
+      const original = readFileSync(target);
+      writeFileSync(target, Buffer.concat([original, Buffer.from('\\n')]));
+      assert.throws(() => validatePrivateEvaluatorIncrement(f.root), /stale core code hash|stale Psych-101 compatibility test/);
+      writeFileSync(target, original);
+    }
+    const cli = path.join(f.root, files[0]);
+    writeFileSync(cli, readFileSync(cli, 'utf8') + '\\n');
+    receipt.files[files[0]].current_sha256 = sha(readFileSync(cli));
+    writeFileSync(path.join(f.root, name), JSON.stringify(receipt));
+    assert.throws(() => validatePrivateEvaluatorIncrement(f.root), /stale Psych-101 compatibility receipt/);
   } finally { f.cleanup(); }
 });

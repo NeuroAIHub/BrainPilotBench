@@ -72,4 +72,39 @@ The probe does not change the current shell, the Agent adapter or the scoring ba
 
 Replace the final identity check with the installed Agent tool command. Set `agent_work` to the writable work directory and start there. Keep owner credentials, inherited open file descriptors, privileged tools and service sockets out of the child. The [Linux permissions check](https://man7.org/linux/man-pages/man7/path_resolution.7.html) applies only to the tested paths and identity. It cannot stop a root Agent, access through a separate privileged tool, or downloads of public data over the network. This setup shares the container kernel and network.
 
-The original public task workflow still prepares train and valid together. The fit-only tree is a separate input for a restricted training process. The owner must freeze submissions before revealing held-out metrics. Private scoring would also require an independent restricted inference process, causal prefixes only, controlled communication and egress restrictions. These tools perform no Test inference and leave the existing CLI scoring restrictions in place.
+The original public task workflow still prepares train and valid together. The fit-only tree is a separate input for a restricted training process. The owner must freeze submissions before revealing held-out metrics.
+
+## Private Test scoring
+
+The [six selected tasks](six-domain-selection.csv) use the Bench owner commands. Keep the Agent and owner in separate environments. For Bench-launched command Agents use `--isolation docker --network none`. A manual or remote Agent needs its own restricted runtime. On this host use the separate training identity and Fit view above, restrict network access independently, and stop the Agent before handing a completed bundle to the owner. A shell running as the owner or root can read owner files.
+
+Use a trusted checkout, a trusted Python 3.11–3.13 interpreter and a completed bundle in owner storage. Keep this storage outside the repository and all Agent mounts. The owner needs the verified public cache for Fit references. No Agent-supplied baseline files are used. For each task, use its own evaluator directory. The example reuses `owner` and `dataset` from [Owner dataset](#owner-dataset).
+
+```sh
+id=psych101-zorowitz2023data-exp1
+evaluation="$owner/bench-v1/$id/evaluator"
+bundle="$owner/bench-v1/$id/bundle"
+node dist/cli.js fetch "$id" --public
+node dist/cli.js prepare-evaluator "$id" --psych101-splits "$dataset" \
+  --evaluator-root "$evaluation"
+```
+
+Only the file at `$dataset/$id/test.jsonl` is imported. Its size and SHA-256 must match `data.lock` and `evaluator.lock`. The data revision identifies the original source file by SHA-256. The local import needs neither Test network access nor an HF token. An existing evaluator must have a complete matching receipt. Use a fresh directory if preparation was interrupted.
+
+For Docker, [build the inference image](README.md#run-public-scoring) and use its immutable ID.
+
+```sh
+node dist/cli.js score "$bundle" --private --evaluator-root "$evaluation" \
+  --isolation docker --inference-image "$IMAGE_ID" --python "$(command -v python3)"
+```
+
+On Linux x86-64 without Docker, the six tasks also support the following explicit inference mode. The trusted owner launcher needs root with chroot, capability and UID/GID drop permissions, and `libseccomp.so.2`. Submitted models must use the Python standard library. The worker starts with a clean environment, enters a read-only filesystem containing the staged model files and standard library, drops privileges and installs a syscall allowlist before loading the model. No network, process creation or host filesystem mounts are available. The worker shares the host kernel. If isolation cannot be established the score fails. This option applies to inference only.
+
+```sh
+node dist/cli.js score "$bundle" --private --evaluator-root "$evaluation" \
+  --isolation linux-seccomp --python "$(command -v python3)"
+```
+
+The controller verifies the submission freeze, checks Test coverage and sends only the history through the current `<<` marker and already scored bytes. Earlier responses and feedback enter later prefixes. It scores UTF-8 bytes plus EOS for each marked response and averages NLL over responses, then seeds 0, 1 and 2. Zero probability sets `nll_infinite=1` and omits the finite mean. The three references are chance, human base rate and the pinned cognitive model. Positive gains mean lower model NLL.
+
+The owner receives aggregate metrics and the submission freeze hash in `scores.private.json` (0600). Keep this file and the CLI log out of Agent workspaces. Public `scores.json` and the public leaderboard remain separate. The upstream official mode is unavailable.

@@ -58,4 +58,4 @@ Source experiment: `zorowitz2023data/exp1.csv`; published public package `publis
 
 The original public source is `marcelbinz/Psych-101` at revision `611565c66395e2787cd7e3305149bb75dc138024`.
 Its `prompts_training.jsonl` has SHA-256 `7a370a94084acd6f73f20d6559214683cfadcab8a1f69e369df285ba75ccef01`.
-The current `data.lock` fetches only the public train and valid splits for this task.
+Public fetch provides train and valid. The private entry in `data.lock` binds an owner-supplied Test file for [separate scoring of frozen submissions](../local-data-isolation.md#private-test-scoring).

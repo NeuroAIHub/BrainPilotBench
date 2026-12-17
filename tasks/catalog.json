@@ -1163,7 +1163,7 @@
       "entry_kind": "runnable",
       "task_version": "0.6-byte-next-v1",
       "validation": "structure_checked_not_data_run",
-      "evaluation_scope": "public_validation_only",
+      "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
         "id": "mean_response_nll",
         "direction": "minimize",
@@ -1173,7 +1173,9 @@
       "source_task_id": "badham2017deficits/exp1.csv",
       "data_status": "published_public_package",
       "hosted_data_availability": "published_public_snapshot",
-      "data_access": "pinned_public_snapshot"
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
       "task_id": "psych101-bahrami2020four-exp",
@@ -1277,7 +1279,7 @@
       "entry_kind": "runnable",
       "task_version": "0.6-byte-next-v1",
       "validation": "structure_checked_not_data_run",
-      "evaluation_scope": "public_validation_only",
+      "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
         "id": "mean_response_nll",
         "direction": "minimize",
@@ -1287,7 +1289,9 @@
       "source_task_id": "enkavi2019adaptivenback/exp1.csv",
       "data_status": "published_public_package",
       "hosted_data_availability": "published_public_snapshot",
-      "data_access": "pinned_public_snapshot"
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
       "task_id": "psych101-enkavi2019digitspan-exp1",
@@ -1410,7 +1414,7 @@
       "entry_kind": "runnable",
       "task_version": "0.6-byte-next-v1",
       "validation": "structure_checked_not_data_run",
-      "evaluation_scope": "public_validation_only",
+      "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
         "id": "mean_response_nll",
         "direction": "minimize",
@@ -1420,7 +1424,9 @@
       "source_task_id": "frey2017risk/exp1.csv",
       "data_status": "published_public_package",
       "hosted_data_availability": "published_public_snapshot",
-      "data_access": "pinned_public_snapshot"
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
       "task_id": "psych101-garcia2023experiential-exp1",
@@ -1560,7 +1566,7 @@
       "entry_kind": "runnable",
       "task_version": "0.6-byte-next-v1",
       "validation": "structure_checked_not_data_run",
-      "evaluation_scope": "public_validation_only",
+      "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
         "id": "mean_response_nll",
         "direction": "minimize",
@@ -1570,7 +1576,9 @@
       "source_task_id": "hebart2023things/exp1.csv",
       "data_status": "published_public_package",
       "hosted_data_availability": "published_public_snapshot",
-      "data_access": "pinned_public_snapshot"
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
       "task_id": "psych101-hilbig2014generalized-exp1",
@@ -2501,7 +2509,7 @@
       "entry_kind": "runnable",
       "task_version": "0.6-byte-next-v1",
       "validation": "structure_checked_not_data_run",
-      "evaluation_scope": "public_validation_only",
+      "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
         "id": "mean_response_nll",
         "direction": "minimize",
@@ -2511,7 +2519,9 @@
       "source_task_id": "wulff2018sampling/exp1.csv",
       "data_status": "published_public_package",
       "hosted_data_availability": "published_public_snapshot",
-      "data_access": "pinned_public_snapshot"
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
       "task_id": "psych101-xiong2023neural-exp1",
@@ -2577,7 +2587,7 @@
       "entry_kind": "runnable",
       "task_version": "0.6-byte-next-v1",
       "validation": "structure_checked_not_data_run",
-      "evaluation_scope": "public_validation_only",
+      "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
         "id": "mean_response_nll",
         "direction": "minimize",
@@ -2587,7 +2597,9 @@
       "source_task_id": "zorowitz2023data/exp1.csv",
       "data_status": "published_public_package",
       "hosted_data_availability": "published_public_snapshot",
-      "data_access": "pinned_public_snapshot"
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
       "task_id": "sam2mice-multi-animal-tracking",

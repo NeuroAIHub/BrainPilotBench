@@ -41,7 +41,7 @@ import type { DatasetEntry, FetchProgress } from "./data/types.js";
 import { runDoctor } from "./doctor.js";
 import { dockerImageStatus, dockerStatus } from "./isolation.js";
 import { collectTelemetryStats, renderTelemetryStats, type TelemetryFormat } from "./telemetry.js";
-import { evaluatorCacheRoot, evaluatorDatasets, prepareEvaluatorData, readEvaluatorLock } from "./evaluator.js";
+import { evaluatorCacheRoot, evaluatorDatasets, isPsych101Panel, prepareEvaluatorData, readEvaluatorLock } from "./evaluator.js";
 import { evaluatorTool, runPrivateScorer, writePrivateScores } from "./private-score.js";
 import { localSubprocessSandbox } from "./sandbox.js";
 
@@ -175,6 +175,9 @@ async function main() {
     return;
   }
 
+  if ((cmd === "prepare" || cmd === "run") &&
+      ["--evaluator-root", "--psych101-splits", "--private"].some(flag => argv.includes(flag)))
+    throw new Error("owner Test options cannot be used in an Agent workspace");
   if (cmd === "prepare") {
     const which = argv[1];
     const dir = dirsByTaskId(which)[0];
@@ -197,6 +200,7 @@ async function main() {
     if (!root) throw new Error("prepare-evaluator requires --evaluator-root <owner-only directory ending in /evaluator>");
     const task = loadTask(dir);
     const prepared = await prepareEvaluatorData(task, root, {
+      psych101Splits: arg("--psych101-splits"),
       fetch: argv.includes("--fetch"), cacheRoot: arg("--cache-root"), onProgress: downloadProgress(),
     });
     if (["brain-age-mri", "celegans-structure-function-divergence"].includes(task.meta.id)) {
@@ -276,6 +280,9 @@ async function main() {
     const autoFetch = argv.includes("--fetch");
     for (const d of dirs) {
       const t = loadTask(d);
+      if (adapterKind === "command" && isPsych101Panel(t) &&
+          (isolationMode !== "docker" || arg("--network", "none") !== "none"))
+        throw new Error("Psych-101 panel command Agents require --isolation docker --network none. For an externally isolated Agent, use manual submission.");
       if (autoFetch) await fetchPublicTaskData(t);
       const runId = safeRunId(arg("--run-id", `${t.meta.id}-${agent}`)!);
       const runDir = resolve(join(out, runId));
@@ -454,14 +461,16 @@ async function main() {
     const judgeModel = arg("--judge-model");
     if (judgeModel) process.env.BPB_JUDGE_MODEL = judgeModel;
     const scoreIsolation = arg("--isolation", privateScoring ? "docker" : "process")!;
-    if (!(scoreIsolation === "process" || scoreIsolation === "docker")) {
+    const linuxPrivate = privateScoring && scoreIsolation === "linux-seccomp";
+    if (linuxPrivate && arg("--inference-image")) throw new Error("--inference-image requires Docker isolation");
+    if (!(scoreIsolation === "process" || scoreIsolation === "docker" || linuxPrivate)) {
       console.error(`未知 isolation: ${scoreIsolation}`); process.exit(2);
     }
     const officialScoring = argv.includes("--official");
     const inferenceImage = arg("--inference-image");
     const dockerBinary = arg("--docker-binary", "docker")!;
     if (privateScoring && dockerBinary !== "docker") throw new Error("private Test adapters currently require the standard docker executable; omit --docker-binary");
-    if (privateScoring && (scoreIsolation !== "docker" ||
+    if (privateScoring && !linuxPrivate && (scoreIsolation !== "docker" ||
       !/^(?:sha256:[a-f0-9]{64}|[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64})$/i.test(inferenceImage ?? ""))) {
       throw new Error("private Test scoring requires --isolation docker and an immutable --inference-image");
     }
@@ -482,7 +491,7 @@ async function main() {
         console.error(`inference image unavailable: ${inferenceImage}; pull it or build docker/inference/Dockerfile`);
         process.exit(2);
       }
-    } else {
+    } else if (!linuxPrivate) {
       console.warn(`${Y}warning${X}: submitted inference code will run as a local process; do not use this mode for untrusted official submissions`);
     }
     process.env.BPB_SUBMISSION_ISOLATION = scoreIsolation;
@@ -505,6 +514,7 @@ async function main() {
     const dir = dirsByTaskId(taskId)[0];
     if (!dir) { console.error(`找不到任务：${taskId}`); process.exit(2); }
     const t = loadTask(dir);
+    if (linuxPrivate && !isPsych101Panel(t)) throw new Error("linux-seccomp is limited to private Psych-101 panel scoring");
     const privateMetadata = privateScoring ? { evaluationScope: "independent-evaluator-test", evaluatorVersion: "1", dataRevision: readEvaluatorLock(t).revision } : {};
     const scorePath = join(runDir, privateScoring ? "scores.private.json" : "scores.json");
     if (privateScoring && existsSync(scorePath) && (lstatSync(scorePath).isSymbolicLink() || !lstatSync(scorePath).isFile() || lstatSync(scorePath).nlink !== 1)) {
@@ -614,7 +624,7 @@ async function main() {
     return;
   }
 
-  console.log("用法: bp-bench list | doctor [id] [--private] [--python <path>] [--base-url <url>] [--isolation process|docker] | prepare <id> [--workspace <dir>] [--fetch] | prepare-evaluator <id> --evaluator-root <owner/path/evaluator> [--cache-root <owner-cache>] [--fetch] [--python <path>] | run <id|all> --adapter brainpilot|command|manual [--isolation process|docker] [--agent <id>] [--resume <runDir>] | fetch <id|all> [--public|--private|--all] [--cache-root <owner-cache>] | score <bundle> [--private --evaluator-root <path>] [--isolation process|docker] [--inference-image <image>] [--python <path>] [--official] [--judge-model <id>] | stats <bundle|runsDir> [--format table|json|markdown|csv] | validate <id|all> [--allow-heldout] | leaderboard <runsDir> [--format table|json|markdown|csv] | freeze <name> [--ref <git-ref>] | registry verify | submit verify <bundle>");
+  console.log("用法: bp-bench list | doctor [id] [--private] [--python <path>] [--base-url <url>] [--isolation process|docker] | prepare <id> [--workspace <dir>] [--fetch] | prepare-evaluator <id> --evaluator-root <owner/path/evaluator> [--psych101-splits <owner/splits> | --cache-root <owner-cache> --fetch] [--python <path>] | run <id|all> --adapter brainpilot|command|manual [--isolation process|docker] [--agent <id>] [--resume <runDir>] | fetch <id|all> [--public|--private|--all] [--cache-root <owner-cache>] | score <bundle> [--private --evaluator-root <path>] [--isolation process|docker|linux-seccomp] [--inference-image <image>] [--python <path>] [--official] [--judge-model <id>] | stats <bundle|runsDir> [--format table|json|markdown|csv] | validate <id|all> [--allow-heldout] | leaderboard <runsDir> [--format table|json|markdown|csv] | freeze <name> [--ref <git-ref>] | registry verify | submit verify <bundle>");
   console.log("       通用: --tasks <dir1,dir2>(多根) | --visibility public|heldout|all(list/leaderboard/freeze;缺省 public)");
 }
 

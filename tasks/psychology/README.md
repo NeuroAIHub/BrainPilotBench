@@ -12,7 +12,7 @@ Each task has public participant-level train and validation splits. The interfac
 
 ## Six-domain cognitive modeling experiment
 
-Maintainers with a separately authorized Test download can [prepare local task splits and check read-only Agent access](local-data-isolation.md). This optional preparation leaves the public task workflow and scoring scope unchanged.
+Maintainers with a separately authorized Test download can [prepare the splits](local-data-isolation.md) and [score frozen submissions on private Test](local-data-isolation.md#private-test-scoring) for these six tasks. Public scoring still uses validation. Local command Agents for these tasks require Docker with networking disabled. Use a separately isolated environment for manual or remote Agents.
 
 The [six selected tasks](six-domain-selection.csv) represent six domains. Match the parent directory of each of the 76 experiment IDs in the [public split index](public-source-index.json) to `path` in the [authors' experiment table](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/ebcc406c2e3d19cf94468a2aa25ff0f1720696b3/experiments.csv). Rank experiments within each `task_type` by public train plus validation marked responses. Experiments from the same paper compete individually.
 
@@ -210,7 +210,7 @@ The public validation scorer is scoped to each task. It does not use the histori
 
 ### Isolated inference and scoring
 
-`checks/check.sh` invokes `_shared/score_isolated.py`. The trusted controller retains the current target answer while a pinned Docker worker receives one causal prefix per query. The worker receives only the nine required model files as its data mount. It has no network, host cache, Test mount, or credentials. It runs under a non-root UID with a read-only root filesystem, 2 CPU cores, 4 GiB memory, a small process limit, and finite scoring deadlines. `env/Dockerfile` pins SciPy and scikit-learn for inference. The tested arm64 image digest is recorded in the controller. These controls define a bounded container boundary; they do not prove formal isolation or compatibility with arbitrary historical frozen models. `BPB_OFFICIAL_SCORING=1` is rejected because these tasks have no authorized private-Test scoring path.
+`checks/check.sh` invokes `_shared/score_isolated.py`. The trusted controller retains the current target answer while a pinned Docker worker receives one causal prefix per query. The worker receives only the nine required model files as its data mount. It has no network, host cache, Test mount, or credentials. It runs under a non-root UID with a read-only root filesystem, 2 CPU cores, 4 GiB memory, a small process limit, and finite scoring deadlines. `env/Dockerfile` pins SciPy and scikit-learn for inference. The tested arm64 image digest is recorded in the controller. These controls define a bounded container boundary; they do not prove formal isolation or compatibility with arbitrary historical frozen models. Use `--private` with a prepared evaluator for the six selected tasks. Upstream official scoring remains unavailable.
 
 ### Marked-response policy
 

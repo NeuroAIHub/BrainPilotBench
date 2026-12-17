@@ -73,6 +73,23 @@ function sourceCompatibility(root, path, previous, current) {
     sha(fileBytes(root, item.test_path)) === item.test_sha256 &&
     item.historical_publication_replayed === false;
 }
+// The receipt hash binds exactly four before/after pairs and their test.
+// Match the preceding bytes against the original publication and mouse
+// compatibility checks below. The hosted lock and data checks are unchanged.
+const PSYCH_RECEIPT_SHA = 'c5e07b879e65c6c19f1c7d4dea2e56f32e063d0d13361a3176239d38de5f7182';
+function precedingCoreHash(root, path, current) {
+  const location = 'reports/psych101-evaluator-compatibility.json';
+  if (!['src/cli.ts', 'src/evaluator.ts', 'src/private-score.ts', 'src/workflow.ts'].includes(path) ||
+      !existsSync(join(root, location))) return current;
+  const bytes = fileBytes(root, location);
+  if (sha(bytes) !== PSYCH_RECEIPT_SHA) fail('stale Psych-101 compatibility receipt');
+  const item = JSON.parse(bytes);
+  const binding = item.files[path];
+  if (sha(fileBytes(root, item.test_path)) !== item.test_sha256)
+    fail('stale Psych-101 compatibility test');
+  return current === binding.current_sha256 ? binding.previous_sha256 : current;
+}
+
 const REPORT_KEYS = Object.freeze([
   'schema', 'status', 'scope', 'scientific_acceptance_replayed', 'source_commit',
   'repo_id', 'revision', 'plan_sha256', 'upload_receipt_sha256',
@@ -224,7 +241,7 @@ export function validatePrivateEvaluatorIncrement(root = ROOT, supplied) {
       JSON.stringify(Object.keys(report.core_file_sha256 ?? {}).sort()) !== JSON.stringify(CORE_FILES))
     fail('unexpected schema, scope, frozen upload, task set, or core bindings');
   for (const path of CORE_FILES) {
-    const current = sha(fileBytes(root, path));
+    const current = precedingCoreHash(root, path, sha(fileBytes(root, path)));
     if (!SHA_RE.test(report.core_file_sha256[path]) ||
         (current !== report.core_file_sha256[path] &&
          !sourceCompatibility(root, path, report.core_file_sha256[path], current)))

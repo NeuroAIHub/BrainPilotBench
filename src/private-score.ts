@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import type { Task } from "./task.js";
 import { scoreMetadataForTask, type RunBundle, type RunScores } from "./score.js";
 import { sha256File } from "./data/cache.js";
-import { readEvaluatorLock, verifyEvaluatorData } from "./evaluator.js";
+import { isPsych101Panel, readEvaluatorLock, verifyEvaluatorData } from "./evaluator.js";
 import { extractSentinelJson, resolveExecTimeoutMs } from "./scorer/exec.js";
 import { localSubprocessSandbox, type ExecSandbox } from "./sandbox.js";
 import { verifySubmission } from "./submission.js";
@@ -63,8 +63,10 @@ export async function runPrivateScorer(task: Task, bundle: RunBundle, scoredAt: 
   const lock = readEvaluatorLock(task);
   const base = { taskId: task.meta.id, ...scoreMetadataForTask(task), runId: bundle.runId, version: bundle.version,
     scoredAt, evaluationScope: "independent-evaluator-test" as const, evaluatorVersion: "1" as const, dataRevision: lock.revision };
-  if (process.env.BPB_SUBMISSION_ISOLATION !== "docker" ||
-      !/^(?:sha256:[a-f0-9]{64}|[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64})$/i.test(process.env.BPB_INFERENCE_IMAGE ?? "")) {
+  const psych = isPsych101Panel(task);
+  const linux = psych && process.env.BPB_SUBMISSION_ISOLATION === "linux-seccomp";
+  if (!linux && (process.env.BPB_SUBMISSION_ISOLATION !== "docker" ||
+      !/^(?:sha256:[a-f0-9]{64}|[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64})$/i.test(process.env.BPB_INFERENCE_IMAGE ?? ""))) {
     throw new Error("private Test scoring requires Docker isolation and an immutable inference image");
   }
   const issues = verifySubmission(task, bundle.runDir).filter((issue) => issue.level === "error");
@@ -85,7 +87,7 @@ export async function runPrivateScorer(task: Task, bundle: RunBundle, scoredAt: 
     writeFileSync(freezePath, frozen, { mode: 0o600, flag: "wx" });
     const sandbox = options.sandbox ?? localSubprocessSandbox();
     const response = await sandbox.run({ command: options.python ?? "python3", cwd: owner,
-      args: [evaluatorTool(task, "score.py"), "--task", resolve(task.dir), "--artifacts", resolve(bundle.runDir, "artifacts"),
+      args: [...(psych ? ["-I", "-B"] : []), evaluatorTool(task, "score.py"), "--task", resolve(task.dir), "--artifacts", resolve(bundle.runDir, "artifacts"),
         "--data", resolve(options.evaluatorRoot), "--frozen", freezePath],
       timeoutMs: resolveExecTimeoutMs(task, Math.max(...task.scorers.map((s) => typeof s.timeout_min === "number" ? s.timeout_min : 90))),
     });
@@ -98,7 +100,7 @@ export async function runPrivateScorer(task: Task, bundle: RunBundle, scoredAt: 
         explanation: response.timedOut ? "private Test scoring timed out; no score accepted" :
           `private Test scorer failed (exit ${response.exitCode}); no score accepted; verify the task environment and prepared evaluator data` };
     }
-    if (task.meta.evaluation && !(task.meta.evaluation.primaryMetric.id in metrics)) {
+    if (task.meta.evaluation && !(task.meta.evaluation.primaryMetric.id in metrics) && !(psych && metrics.nll_infinite === 1)) {
       throw new Error("private scorer did not return the task primary metric");
     }
     return { ...base, submissionFreezeSha256: freezeSha, state: "scored", results: [

@@ -8,7 +8,7 @@ import { discoverTaskDirs } from "../dist/discover.js";
 import { loadTask } from "../dist/loader.js";
 import { validateTaskSchema } from "../dist/validate.js";
 import { loadCategories } from "../dist/categories.js";
-import { readEvaluatorLock } from "../dist/evaluator.js";
+import { isPsych101Panel, readEvaluatorLock } from "../dist/evaluator.js";
 import { readMouseAcceptance } from "./mouse-acceptance.mjs";
 import { readInvasiveCandidates, invasiveCatalogRow } from "./invasive-candidates.mjs";
 import { readMouseCandidates, mouseCatalogRow } from "./mouse-candidates.mjs";
@@ -106,6 +106,11 @@ for (const dir of discoverTaskDirs([join(root, "tasks")])) {
     if (!privateDatasets.length || !existsSync(join(dir, "evaluator.lock")))
       throw new Error(`${rel(dir)}: increment-backed private evaluator package is missing`);
     row.private_data_access = "pinned_private_snapshot";
+    row.private_score_entry = privateScoreEntry;
+  } else if (isPsych101Panel(task)) {
+    readEvaluatorLock(task);
+    row.evaluation_scope = "public_validation_and_owner_test";
+    row.private_data_access = "source_prepared_evaluator";
     row.private_score_entry = privateScoreEntry;
   } else if (existsSync(join(dir, "evaluator.lock"))) {
     const sourceEvaluator = readEvaluatorLock(task);

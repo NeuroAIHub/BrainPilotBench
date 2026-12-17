@@ -180,12 +180,12 @@ def fit_grid_lapse(revisits, unrevealed_choices):
     return (lo + hi) / 2
 
 
-def fit(data, spec):
+def fit(data, spec, *, train_path=None):
     exp = spec["experiment_id"]
     use_lapse = "grid_lapse" in spec
     if use_lapse and (exp != GRID or spec["grid_lapse"] != GRID_LAPSE):
         raise ValueError("Invalid grid lapse specification")
-    train = data / "train.jsonl"
+    train = train_path if train_path is not None else data / "train.jsonl"
     split = partition(exp, (pid for pid, _ in rows(train, spec, "train")))
     fit_ids = set(split["fit"])
     counts = defaultdict(Counter)
@@ -289,27 +289,27 @@ def participant_losses(experiment, text, frozen, reference):
 
 
 def evaluate(data, spec, frozen, split, by_participant=False):
-    if split not in ("fit", "holdout", "valid") or frozen["version"] != VERSION or frozen["experiment"] != spec["experiment_id"] or frozen["train_sha256"] != spec["splits"]["train"]["sha256"]:
+    if split not in ("fit", "holdout", "valid", "test") or frozen["version"] != VERSION or frozen["experiment"] != spec["experiment_id"] or frozen["train_sha256"] != spec["splits"]["train"]["sha256"]:
         raise ValueError("Invalid split or mismatched frozen baseline")
     lapse = frozen.get("grid_lapse")
     if spec.get("grid_lapse") != frozen.get("grid_lapse", {}).get("version"):
         raise ValueError("Mismatched frozen grid lapse")
     if lapse and (spec["experiment_id"] != GRID or lapse["version"] != GRID_LAPSE or not 0 <= lapse["rate"] <= 1):
         raise ValueError("Invalid frozen grid lapse")
-    source = "valid" if split == "valid" else "train"
-    selected = None if split == "valid" else set(frozen["participants"][split])
+    source = split if split in ("valid", "test") else "train"
+    selected = None if source != "train" else set(frozen["participants"][split])
     train_ids = set(frozen["participants"]["fit"]) | set(frozen["participants"]["holdout"])
     reference = cognitive_reference(spec, frozen["participants"]["fit"]) if "cognitive_baseline" in spec else None
     result = []
     for pid, text in rows(data / f"{source}.jsonl", spec, source):
         if selected is not None and pid not in selected:
             continue
-        if split == "valid" and pid in train_ids:
-            raise ValueError("Published validation participant overlaps training")
+        if source != "train" and pid in train_ids:
+            raise ValueError(f"{split} participant overlaps training")
         result.append({"participant": pid, **participant_losses(spec["experiment_id"], text, frozen, reference)})
     total = sum(r["responses"] for r in result)
-    if split == "valid":
-        expected = spec["splits"]["valid"]["responses"]
+    if source != "train":
+        expected = spec["splits"][source]["responses"]
     else:
         fit_count = sum(sum(c.values()) for c in frozen["counts"].values())
         expected = fit_count if split == "fit" else spec["splits"]["train"]["responses"] - fit_count

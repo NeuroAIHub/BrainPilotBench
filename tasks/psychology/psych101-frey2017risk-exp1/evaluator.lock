@@ -1,0 +1,16 @@
+{
+  "schema": "bpb-evaluator-source/1",
+  "task_id": "psych101-frey2017risk-exp1",
+  "repo_id": "local-prepared",
+  "revision": "18b1ab7a61e0288285c888568d449b486f81b7d107397b10fdafb5e9cfc30b60",
+  "files": [
+    {
+      "name": "test.jsonl",
+      "path": "test.jsonl",
+      "sha256": "28e55feebd332f9eb062dfb5c9110b454c5f423aa8ac2fbd3fdfe0d5fd659907",
+      "bytes": 1678547,
+      "rows": 176,
+      "responses": 192724
+    }
+  ]
+}

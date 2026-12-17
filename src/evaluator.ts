@@ -8,12 +8,21 @@ import type { DatasetEntry, ResolvedDataset } from "./data/types.js";
 import { cacheDir, cachePathFor, sha256File } from "./data/cache.js";
 import { resolveManifest, type ResolveOptions } from "./data/resolve.js";
 
-export interface EvaluatorFile { name: string; path: string; sha256: string; bytes: number }
+export interface EvaluatorFile { name: string; path: string; sha256: string; bytes: number; rows?: number; responses?: number }
 export interface EvaluatorLock {
   schema: "bpb-evaluator-data/1" | "bpb-evaluator-source/1";
   task_id: string; repo_id: string; revision: string; files: EvaluatorFile[];
   /** Objects reviewed as byte-identical to an explicit public entry. */
   public_equivalent_sha256?: string[];
+}
+
+/** Only the selected Psych-101 panel has a private byte-level scorer. */
+export function isPsych101Panel(task: Task): boolean {
+  if (task.meta.domain !== "psychology-behavior" || task.meta.version !== "0.6-byte-next-v1") return false;
+  const panel = join(dirname(task.dir), "six-domain-selection.csv");
+  if (!existsSync(panel)) return false;
+  const ids = readFileSync(panel, "utf8").trim().split(/\r?\n/).slice(1).map(row => row.split(",")[1]);
+  return ids.length === 6 && new Set(ids).size === 6 && ids.includes(task.meta.id);
 }
 
 export function readEvaluatorLock(task: Task): EvaluatorLock {
@@ -27,8 +36,17 @@ export function readEvaluatorLock(task: Task): EvaluatorLock {
       (hosted && (lock.repo_id !== "BrainPilot-Bench/Tasks-Data-Private" || !/^[a-f0-9]{40}$/.test(lock.revision))) ||
       (source && (lock.repo_id !== "local-prepared" || !/^[a-f0-9]{64}$/.test(lock.revision))) ||
       !Array.isArray(lock.files) || !lock.files.length) throw new Error("invalid evaluator.lock identity");
+  if (task.meta.domain === "psychology-behavior") {
+    const [test] = lock.files;
+    if (!isPsych101Panel(task) || !source || lock.files.length !== 1 ||
+        test.path !== "test.jsonl" || test.name !== "test.jsonl" || lock.public_equivalent_sha256 !== undefined ||
+        !Number.isSafeInteger(test.rows) || !Number.isSafeInteger(test.responses) ||
+        (test.rows ?? 0) <= 0 || (test.responses ?? 0) < (test.rows ?? 0) ||
+        task.datasets.some(entry => entry.scope === "public" && entry.sha256 === test.sha256))
+      throw new Error("invalid Psych-101 panel Test binding");
+  }
   const paths: string[] = [], names = new Set<string>();
-  const category = ({ eeg: "eeg", mri: "mri", psychology: "psychology", ieeg: "invasive", intracortical: "invasive",
+  const category = ({ eeg: "eeg", mri: "mri", psychology: "psychology", "psychology-behavior": "psychology", ieeg: "invasive", intracortical: "invasive",
     "structure-function-divergence": "connectomics", "animal-behavior": "animal-behavior",
     "calcium-imaging": "calcium-imaging" } as Record<string, string>)[task.meta.domain];
   if (!category) throw new Error("unsupported evaluator task domain");
@@ -101,7 +119,16 @@ export function assertEvaluatorLocation(path: string, task: Task, forbidden: str
     }
     if (dirname(part) === part) break;
   }
+  if (isPsych101Panel(task) && pathsOverlap(root, realpathSync(resolve(task.dir, "../../..")))) {
+    throw new Error("Psych-101 evaluator storage must be outside the repository");
+  }
   return root;
+}
+
+function ownerOnly(path: string): void {
+  const info = lstatSync(path);
+  if (info.uid !== process.geteuid?.() || (info.mode & 0o077) !== 0)
+    throw new Error("Psych-101 Test storage must be owner-only");
 }
 
 export function evaluatorCacheRoot(task: Task, requested?: string, forbidden: string[] = []): string {
@@ -140,6 +167,11 @@ export async function verifyEvaluatorData(task: Task, output: string, forbidden:
   const marker = join(root, ".bpb-evaluator.json");
   if (!existsSync(marker)) throw new Error("private evaluator preparation is incomplete; use a fresh output directory");
   plainFile(marker, root);
+  if (isPsych101Panel(task)) {
+    ownerOnly(root);
+    ownerOnly(marker);
+    ownerOnly(join(root, "test.jsonl"));
+  }
   const receipt = JSON.parse(readFileSync(marker, "utf8"));
   const lockSha = createHash("sha256").update(readFileSync(join(task.dir, "evaluator.lock"))).digest("hex");
   if (receipt.schema !== "bpb-prepared-evaluator/1" || receipt.task_id !== task.meta.id || receipt.revision !== lock.revision ||
@@ -164,12 +196,17 @@ export function evaluatorSupportDatasets(task: Task): DatasetEntry[] {
 }
 
 export async function prepareEvaluatorData(task: Task, output: string, options: {
-  fetch?: boolean; cacheRoot?: string; onProgress?: ResolveOptions["onProgress"];
+  fetch?: boolean; cacheRoot?: string; psych101Splits?: string; onProgress?: ResolveOptions["onProgress"];
 } = {}): Promise<{ root: string; files: number; bytes: number; revision: string }> {
   const lock = readEvaluatorLock(task);
   const root = assertEvaluatorLocation(output, task);
   if (basename(root) !== "evaluator") throw new Error("--evaluator-root must end in /evaluator");
-  const cache = evaluatorCacheRoot(task, options.cacheRoot, [root]);
+  if (options.psych101Splits !== undefined && (!isPsych101Panel(task) || options.fetch || options.cacheRoot))
+    throw new Error("--psych101-splits requires a panel task and cannot be combined with --fetch or --cache-root");
+  const cache = options.psych101Splits === undefined ? evaluatorCacheRoot(task, options.cacheRoot, [root])
+    : assertEvaluatorLocation(options.psych101Splits, task, [root]);
+  const sourceFile = (file: EvaluatorFile) => options.psych101Splits === undefined
+    ? cachePathFor(file.sha256, cache) : join(cache, task.meta.id, file.path);
   const support = evaluatorSupportDatasets(task);
   if (options.fetch && support.length) await resolveManifest({ datasets: support }, { cacheRoot: cache, onProgress: options.onProgress });
   if (existsSync(root)) {
@@ -184,7 +221,11 @@ export async function prepareEvaluatorData(task: Task, output: string, options: 
     await checkFile(source, cache, { ...entry, path: entry.name });
   }
   for (const file of lock.files) {
-    const source = cachePathFor(file.sha256, cache);
+    const source = sourceFile(file);
+    if (options.psych101Splits !== undefined) {
+      plainFile(source, cache);
+      for (const path of [cache, dirname(source), source]) ownerOnly(path);
+    }
     if (!existsSync(source)) throw new Error("private cache missing; use prepare-evaluator --fetch with the task's authorized source route");
     await checkFile(source, cache, file);
   }
@@ -202,7 +243,7 @@ export async function prepareEvaluatorData(task: Task, output: string, options: 
         if (lstatSync(dir).isSymbolicLink() || !lstatSync(dir).isDirectory()) throw new Error("unsafe evaluator destination directory");
         if (dir === root) break;
       }
-      copyFileSync(cachePathFor(file.sha256, cache), dest, constants.COPYFILE_EXCL);
+      copyFileSync(sourceFile(file), dest, constants.COPYFILE_EXCL);
       chmodSync(dest, 0o600);
       await checkFile(dest, root, file);
     }
