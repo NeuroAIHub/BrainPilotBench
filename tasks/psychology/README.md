@@ -44,13 +44,13 @@ The [framework references](_shared/behavior_baselines.py) use a deterministic pa
 | --- | --- |
 | Chance | Equal mass on the task actions available at the current step. |
 | Human base rate | Count each canonical action on fitting participants, add one per action, and normalize the weights over the currently available actions. The rates stay frozen for new participants. |
-| [Task-specific cognitive model](cognitive-baselines.md) | Apply the fixed model for the experiment to the causal history of each participant. Parameters stay frozen while the participant state evolves. |
+| [Task-specific cognitive model](cognitive-baselines.md) | Apply the Centaur comparator for this paradigm to the causal history of each participant. Parameters stay frozen while the participant state evolves. |
 
 Canonical actions are pump/collect (BART), match/nonmatch (N-back), first/second instructed category (Badham), and displayed object position (THINGS), irrespective of key assignments. Wulff has separate counts for free sampling (including stop), fixed sampling (no stop), and final lottery choice. Zorowitz counts the two listed options separately for rocket, blue-planet and red-planet decisions. The name on screen maps each choice to its identity within that pair. Each action corresponds to one exact response string, so its negative log probability equals its byte-through-EOS loss. The legacy byte-unigram reference remains a separate pipeline check.
 
 The primary metric remains `mean_response_nll` in nats per marked response. Lower is better. The scorer also reports `chance_nll`, `base_rate_nll` and `cognitive_nll`. Subtract the submitted model's NLL from each comparator's NLL to obtain `nll_gain_over_base_rate` and `nll_gain_over_cognitive`. Positive values favor the submission. The sidecar records the cognitive model ID and version under `behavior_baselines`.
 
-See the [holdout and validation results](six-domain-baseline-results.csv). [Kumar](psych101-kumar2023disentangling-exp1/README.md#handling-revisits) and [Tomov experiment 2](psych101-tomov2020discovery-exp2/README.md) remain available as standalone diagnostics. Keep historical six-task scores separate from the current selection.
+See the [public holdout and validation results](six-domain-baseline-results.csv) and [Centaur model definitions and local encoding choices](cognitive-baselines.md). The current cognitive reference version is `centaur-psych101-v1`. [Kumar](psych101-kumar2023disentangling-exp1/README.md#handling-revisits) and [Tomov experiment 2](psych101-tomov2020discovery-exp2/README.md) remain available as standalone diagnostics. Keep historical six-task scores separate from the current selection.
 
 ## Run a public task
 
@@ -208,7 +208,7 @@ The setup helper also checks participant groups and response counts. Normal prep
 
 The original public source is `marcelbinz/Psych-101` revision `611565c66395e2787cd7e3305149bb75dc138024`. The associated paper DOI is `10.1038/s41586-025-09215-4`. The pinned source manifest records Apache-2.0 for the public file. The official Test has a separate redistribution restriction.
 
-The public validation scorer is scoped to each task. It does not use the historical private Test evaluator. Preparation and scoring use only the Python 3.11–3.13 standard library. Optional [offline refitting](cognitive-baselines.md#rebuilding-a-reference) also requires NumPy and SciPy.
+The public validation scorer is scoped to each task. It does not use the historical private Test evaluator. Preparation and scoring use only the Python 3.11–3.13 standard library. Optional [offline refitting](cognitive-baselines.md#rebuilding-a-reference) uses PyTorch and Schedule-Free AdamW for the six-domain panel. Historical MDP refits use NumPy and SciPy.
 
 ### Isolated inference and scoring
 

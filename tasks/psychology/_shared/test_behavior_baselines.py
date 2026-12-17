@@ -1,6 +1,7 @@
 """Regression checks for the subset, action support, and likelihood contract."""
 import csv
 import hashlib
+import importlib.util
 import json
 import math
 from pathlib import Path
@@ -39,12 +40,17 @@ class Baselines(unittest.TestCase):
 
         original = states(first + second)
         self.assertEqual(original[0], (0, 0, 0))
-        self.assertEqual(original[1], (0, 0))
-        self.assertAlmostEqual(original[2][0], -0.1)
-        self.assertAlmostEqual(original[2][1], -0.2 / 6)
+        self.assertEqual(original[1], 0)
+        self.assertAlmostEqual(original[2][0], -0.2)
+        self.assertAlmostEqual(original[2][1], -0.4 * 0.4)
         self.assertEqual(original[2][2], -1)
-        self.assertAlmostEqual(original[3][0], 0.2)
-        self.assertEqual(original[3][1], 1)
+        self.assertAlmostEqual(original[3], 0.4)
+        params = {"beta": 3, "mix": 0.25, "stickiness": 0.1}
+        logit = 3 * (0.75 * -0.2 + 0.25 * -0.16 - 0.1)
+        self.assertAlmostEqual(c.TwoStep.loss(params, original[2], "rocket", "rocket0"),
+                               math.log1p(math.exp(-logit)))
+        self.assertAlmostEqual(c.TwoStep.loss(params, original[3], "red", "red0"),
+                               math.log1p(math.exp(-1.2)))
         altered = states(first.replace("treasure", "junk") + second)
         self.assertEqual(original[:2], altered[:2])
         self.assertNotEqual(original[2], altered[2])
@@ -174,7 +180,7 @@ class Baselines(unittest.TestCase):
             self.assertAlmostEqual(v["legal_chance_nll"], math.log(2))
             spec.update(behavior_baselines_version=b.VERSION, response_space_profile="byte_next_v1", scoring_timeout_min=10)
             spec["cognitive_baseline"] = {"id": "NeighborMix"}
-            model = dict(id="NeighborMix", version=c.VERSION, parameters={"weights": [0.5, 0.25, 0.25]})
+            model = dict(id="NeighborMix", version=c.version_for(b.GRID), parameters={"weights": [0.5, 0.25, 0.25]})
             reference_seed = dict(infinite_nll=False, responses=2, nll=2, legal_nll=1, legal_responses=1)
             with (
                 patch.object(b, "cognitive_reference", return_value=model),
@@ -308,22 +314,30 @@ class CognitiveModels(unittest.TestCase):
         self.assertEqual(len(set(tasks)), 6)
         self.assertTrue(set(tasks).isdisjoint(legacy))
         self.assertIn("psych101-zorowitz2023data-exp1", tasks)
-        seen = set()
+        seen = {}
         for task in [*tasks, *legacy]:
             spec = json.loads((root / task / "contract.json").read_text())
             pin = spec["cognitive_baseline"]
             raw = (root / "_shared/cognitive" / (task + ".json")).read_bytes()
             self.assertEqual(hashlib.sha256(raw).hexdigest(), pin["sha256"])
             model = json.loads(raw)
-            self.assertEqual(model["version"], c.VERSION)
+            self.assertEqual(model["version"], c.version_for(spec["experiment_id"]))
             self.assertEqual(model["train_sha256"], spec["splits"]["train"]["sha256"])
             self.assertEqual(model["experiment"], spec["experiment_id"])
             self.assertEqual(model["id"], pin["id"])
             self.assertEqual(model["id"], c.MODELS[spec["experiment_id"]])
             with self.assertRaisesRegex(ValueError, "different split"):
                 b.cognitive_reference(spec, ["wrong participant"])
-            seen.add(model["id"])
-        self.assertEqual(seen, set(c.MODELS.values()))
+            seen[task] = model["id"]
+        self.assertEqual(set(seen.values()), set(c.MODELS.values()))
+        self.assertEqual({t: seen[t] for t in tasks}, {
+            "psych101-frey2017risk-exp1": "Rational",
+            "psych101-enkavi2019adaptivenback-exp1": "Rational",
+            "psych101-badham2017deficits-exp1": "GCM1",
+            "psych101-wulff2018sampling-exp1": "RescorlaWagner",
+            "psych101-zorowitz2023data-exp1": "DualSystems",
+            "psych101-hebart2023things-exp1": "OOO16",
+        })
 
     def test_navigation_uses_visible_map_only_and_resets_goal(self):
         intro = ("north by pressing H, west by pressing K, south by pressing Z, and east by pressing V.\n"
@@ -347,20 +361,32 @@ class CognitiveModels(unittest.TestCase):
         altered = b.events(b.NAV, intro + trip + here + "<<Z>>.")
         self.assertEqual(first, next(c.states(altered, c.Navigation()))[-1])
 
-    def test_balloon_beliefs_only_include_completed_balloons(self):
-        text = ("pump up the balloon by pressing X or stop pumping up the balloon by pressing Y.\n"
-                "Balloon 1:\nYou press <<X>> <<X>> and it explodes.\n"
-                "Balloon 2:\nYou press <<X>> <<Y>>.\nBalloon 3:\nYou press <<Y>>.")
-        events = b.events("frey2017risk/exp1.csv", text)
-        self.assertEqual([s for *_, s in c.states(events, c.Balloon())],
-                         [(0, 0, 1), (0, 0, 2), (1, 2, 1), (1, 2, 2), (2, 3, 1)])
+    def test_rational_balloon_has_no_access_to_burst_point(self):
+        intro = "pump up the balloon by pressing X or stop pumping up the balloon by pressing Y.\n"
+        first = "Balloon 1:\nYou press " + "<<X>> " * 65
+        second = "Balloon 2:\nYou press <<Y>>."
+        exp = "frey2017risk/exp1.csv"
+
+        def states(outcome):
+            return [state for *_, state in c.states(b.events(exp, intro + first + outcome + second), c.Balloon())]
+
+        self.assertEqual(states("it explodes.\n"), [0] * 64 + [1, 0])
+        self.assertEqual(states("<<Y>>. You collect.\n"), [0] * 64 + [1, 1, 0])
+
+    def test_rational_table_uses_the_ideal_action_row(self):
+        params = {"theta": [[math.log(3), 0], [0, math.log(4)]]}
+        for cls, first, second in ((c.Balloon, "pump", "collect"), (c.Memory, "match", "nonmatch")):
+            for row, p in enumerate((0.75, 0.2)):
+                self.assertAlmostEqual(math.exp(-cls.loss(params, row, "choice", first)), p)
+                self.assertAlmostEqual(math.exp(-cls.loss(params, row, "choice", second)), 1 - p)
 
     def test_n_back_keeps_unmarked_letters_and_resets_blocks(self):
         text = ("N trials ago, press W, otherwise press D.\nBlock 1, N = 2:\n"
                 "You see the letter a. You see the letter b. You see the letter A and press <<D>>.\n"
-                "You see the letter c and press <<W>>.\nBlock 2, N = 6:\nYou see the letter A and press <<D>>.")
+                "You see the letter c and press <<W>>.\nBlock 2, N = 1:\nYou see the letter A and press <<D>>. "
+                "You see the letter a and press <<W>>.")
         events = b.events("enkavi2019adaptivenback/exp1.csv", text)
-        self.assertEqual([s for *_, s in c.states(events, c.Memory())], [7, 6, 17])
+        self.assertEqual([s for *_, s in c.states(events, c.Memory())], [0, 1, 1, 0])
 
     def test_exemplars_use_past_feedback_and_reset_on_rule_change(self):
         rule = "You encounter a new problem with a new rule.\n"
@@ -368,26 +394,34 @@ class CognitiveModels(unittest.TestCase):
         text = "belongs to the E or K category.\n" + rule + trial * 2 + rule + trial
         events = b.events("badham2017deficits/exp1.csv", text)
         self.assertEqual([s for *_, s in c.states(events, c.Exemplars())], [0, 1, 0])
+        different = trial.replace("big black", "small white")
+        events = b.events("badham2017deficits/exp1.csv", text.split(rule)[0] + rule + trial + different)
+        self.assertAlmostEqual(list(c.states(events, c.Exemplars()))[-1][-1], math.exp(-math.sqrt(2)))
 
     def test_sampling_outcome_applies_only_to_later_choices(self):
         intro = "lotteries by pressing A or B. You can stop sampling by pressing X.\n"
         problem = ("You encounter a new choice problem:\nYou press <<B>> and observe 4.0 points.\n"
                    "You press <<X>> to stop sampling and then press <<A>>.\n")
-        params = {"alpha_positive": 0.6, "alpha_negative": 0.3, "stop": [0] * 4,
-                  "sample": [0] * 3, "final": [0] * 3}
+        params = {"alpha_positive": 0.5, "alpha_negative": 0.25, "initial": 2.0, "weights": [1, 2, 3]}
         events = b.events(b.WULFF, intro + problem * 2)
         states = [s for *_, s in c.states(events, c.Lotteries(params))]
-        self.assertEqual(states[0][0], (0, 0, 0))
-        self.assertAlmostEqual(states[1][0][2], -0.6 * math.asinh(4))
-        self.assertEqual(states[1], states[2])
+        self.assertEqual(states[0], (2, 2, 2))
+        self.assertEqual(states[1], (2, 8, 2))  # B value 3 + stickiness 2 + one prior draw 3
+        self.assertEqual(states[2][:2], (2, 6))  # stop breaks the repetition
         self.assertEqual(states[0], states[3])
-        for phase, actions, probabilities in [
-            ("sample_free", ("lottery1", "lottery2", "stop"), [0.25, 0.25, 0.5]),
-            ("sample_fixed", ("lottery1", "lottery2"), [0.5, 0.5]),
-            ("final", ("lottery1", "lottery2"), [0.5, 0.5]),
+        for phase, actions in [
+            ("sample_free", ("lottery1", "lottery2", "stop")),
+            ("sample_fixed", ("lottery1", "lottery2")),
+            ("final", ("lottery1", "lottery2")),
         ]:
-            for action, p in zip(actions, probabilities):
-                self.assertAlmostEqual(c.Lotteries.loss(params, states[1], phase, action), -math.log(p))
+            denom = math.exp(8) + (len(actions) - 1) * math.exp(2)
+            for i, action in enumerate(actions):
+                self.assertAlmostEqual(c.Lotteries.loss(params, states[1], phase, action),
+                                       math.log(denom) - states[1][i])
+        model = c.Lotteries(params)
+        model.observe("new choice problem", {}, None)
+        after_loss = model.observe("and observe -6 points", {}, "lottery1")
+        self.assertEqual(after_loss, (5, 2, 2))
 
     def test_grid_no_wraparound_and_normalized_including_revisits(self):
         board = "XXXXXX1" + "X" * 42
@@ -405,6 +439,67 @@ class CognitiveModels(unittest.TestCase):
         events = b.events("hebart2023things/exp1.csv", text)
         loss = next(c.scored_events(events, reference))[-1]
         self.assertAlmostEqual(loss, math.log(1 + 2 * math.exp(-4)))
+
+
+@unittest.skipUnless(importlib.util.find_spec("torch"), "optional offline PyTorch fitting dependency")
+class CentaurLikelihoods(unittest.TestCase):
+    """The batched Fit objectives must score exactly the same events as the online references."""
+
+    def check(self, exp, texts):
+        import torch
+        import fit_centaur as fit
+
+        def sequences():
+            return (b.events(exp, text) for text in texts)
+
+        def inspect(initial, objective):
+            # Nonzero coefficients make differences in encoding or history visible.
+            values = torch.linspace(-0.25, 0.35, initial.numel(), dtype=initial.dtype).reshape_as(initial)
+            values = values.square().requires_grad_()
+            loss = objective(values)
+            loss.backward()
+            self.assertTrue(torch.isfinite(values.grad).all())
+            self.batched = loss.item()
+            return values.detach()
+
+        with patch.object(fit, "train", inspect):
+            params = fit.fit(exp, sequences())
+        ref = {"id": c.MODELS[exp], "experiment": exp, "parameters": params}
+        losses = [loss for sequence in sequences() for *_, loss in c.scored_events(sequence, ref)]
+        self.assertEqual(len(losses), sum(t.count("<<") for t in texts))
+        self.assertAlmostEqual(self.batched, math.fsum(losses) / len(losses), places=12)
+
+    def test_two_step_different_length_histories(self):
+        def trial(rocket, planet, alien, result):
+            return (f"You are presented with two spaceships called Q and A. You press <<{rocket}>>. "
+                    f"You end up on the {planet} planet. You see a {planet} alien named R and "
+                    f"a {planet} alien named M. You press <<{alien}>>. You find {result}.\n")
+        a = trial("Q", "blue", "M", "treasure")
+        b1 = trial("A", "red", "R", "junk")
+        b2 = trial("Q", "red", "R", "treasure")
+        self.check(b.TWO_STEP, [a + a, b2 + b1 + b2 + a, b1 + a + b1])
+
+    def test_both_sampling_protocols_include_all_marked_choices(self):
+        intro = "lotteries by pressing A or B. "
+        start = "You encounter a new choice problem:\n"
+        draws = "You press <<A>> and observe 7.0 points. You press <<B>> and observe -48.0 points. "
+        free = intro + "stop sampling by pressing X. " + start + draws
+        stop = "You press <<X>> to stop sampling and then press <<B>>. "
+        fixed = intro + "After sampling 2 times, you have to choose. " + start + draws
+        self.check(b.WULFF, [free + stop + start + draws * 2 + stop,
+                             fixed + "You are asked to choose one lottery for real and you press <<A>>."])
+
+    def test_response_tables_and_similarity_models(self):
+        self.check("frey2017risk/exp1.csv", ["pump up the balloon by pressing X or "
+                   "stop pumping up the balloon by pressing Y. Balloon 1: " + "<<X>> " * 64 + "<<Y>>."])
+        self.check("enkavi2019adaptivenback/exp1.csv", ["N trials ago, press W, otherwise press D. "
+                   "Block 1, N = 1: You see the letter A. You see the letter a and press <<D>>. "
+                   "You see the letter G and press <<D>>."])
+        self.check("badham2017deficits/exp1.csv", ["belongs to the E or K category. "
+                   "You encounter a new problem with a new rule. You see a big black square. "
+                   "You press <<K>>. The correct category is E. You see a big white square. You press <<K>>."])
+        self.check("hebart2023things/exp1.csv", ["assigned to the keys Z, B, and A.\n"
+                   "Z: x, B: y, and A: z. You press <<B>>.\nZ: z, B: a, and A: y. You press <<A>>."])
 
 
 if __name__ == "__main__":

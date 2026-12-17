@@ -8,8 +8,8 @@
   "source_public_bytes": 859179475,
   "behavior_baselines_version": "behavior-baselines-v1",
   "cognitive_baseline": {
-    "id": "DawHybrid",
-    "sha256": "eba3515b46e7a8c343662bee20a7324b8267af8389e55646f2a677a7c980cb6d"
+    "id": "DualSystems",
+    "sha256": "e6ce34894b1a62fa3275ea892c54599a6f101bd842597ed56e06b076bef35c5e"
   },
   "split_seed": "development-split-0",
   "splits": {

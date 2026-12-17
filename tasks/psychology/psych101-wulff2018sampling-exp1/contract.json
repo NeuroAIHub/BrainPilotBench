@@ -8,8 +8,8 @@
   "source_public_bytes": 859179475,
   "behavior_baselines_version": "behavior-baselines-v1",
   "cognitive_baseline": {
-    "id": "RW+stop",
-    "sha256": "b6288b904de1bc27b0b9cd2d56719a3dbbf4d4b76c6d7a5eaf0c59baa9d66f68"
+    "id": "RescorlaWagner",
+    "sha256": "904740dc591ea6e624ed0193a3de712a7c36a090ede11c8b47e64b9703a9d090"
   },
   "split_seed": "development-split-0",
   "splits": {

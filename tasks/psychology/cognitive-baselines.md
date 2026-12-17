@@ -1,40 +1,49 @@
 # Cognitive baselines for the six-domain panel
 
-Each task has one fixed cognitive comparator alongside chance and human action frequency. All three predict literal marked human responses. See the [workspace commands](README.md#six-domain-cognitive-modeling-experiment) and [measured scores](six-domain-baseline-results.csv).
+The six tasks use the model families in the [Centaur modeling supplement, printed pages 4–9](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=5). The [authors' experiment index](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/ebcc406c2e3d19cf94468a2aa25ff0f1720696b3/experiments.csv) maps each dataset to its paradigm. The selection is fixed before evaluation. Each model is fitted separately to that task's public Fit participants. Holdout and Valid are used only to measure the frozen references.
 
-## Selection and interpretation
+## How to read the results
 
-We fitted the candidate models on the fitting participants from public train. When two cognitive candidates were evaluated, we selected the lower mean negative log likelihood (NLL) on the same internal holdout. That holdout is development evidence for the reference choice. The other four tasks each had one implemented cognitive candidate. The numbers below are BrainPilotBench measurements in nats per marked response. The public validation scores use the frozen choices and parameters.
+The numbers below are BrainPilotBench negative log likelihoods in nats per marked response. Lower is better. The [public results](six-domain-baseline-results.csv) include sample sizes, chance and human base rates. Report the reference version `centaur-psych101-v1` with any gain over a cognitive baseline. Recompute gains from earlier runs using the same split and the new reference. The participant partition, primary model score and other two baselines have not changed.
 
-| Task | Selected reference | Holdout NLL | Other candidate on holdout | Public validation NLL |
-| --- | --- | ---: | --- | ---: |
-| Frey, balloon risk | BART4 | 0.085452 | BART2, 0.085691 | 0.082787 |
-| Enkavi, adaptive N-back | Load3 | 0.472365 | Rational2, 0.484179 | 0.479662 |
-| Badham, categorization | GCM1 | 0.596949 | — | 0.598852 |
-| Wulff, lottery sampling | RW+stop | 0.640862 | — | 0.629522 |
-| Zorowitz, two-step treasure hunt | DawHybrid | 0.628061 | — | 0.561312 |
-| Hebart, odd one out | OOO16 | 0.823351 | — | 0.822921 |
+| Task | Centaur model | Reference ID | Holdout NLL | Valid NLL |
+| --- | --- | --- | ---: | ---: |
+| Frey · balloon inflation | Rational | `Rational` | 0.090095 | 0.088025 |
+| Enkavi · adaptive N-back | Rational | `Rational` | 0.484180 | 0.485323 |
+| Badham · categorization | Generalized context | `GCM1` | 0.596949 | 0.598852 |
+| Wulff · lottery sampling | Rescorla–Wagner | `RescorlaWagner` | 0.716341 | 0.699097 |
+| Zorowitz · two-step choice | Dual systems | `DualSystems` | 0.621744 | 0.562172 |
+| Hebart · odd object | Odd-one-out | `OOO16` | 0.823346 | 0.822909 |
 
-BART2 fits a single stopping threshold and a slope. BART4's advantage was small. A paired participant bootstrap on the holdout gave a 95% interval of −0.000033 to 0.000507 for BART2 minus BART4 NLL. Rational2 uses one response rate for matches and one for nonmatches, grouping insufficient history with nonmatches. The selection compares these specific candidates. A submitted model can outperform any of the references.
+The [Centaur paper](https://www.nature.com/articles/s41586-025-09215-4) reports its own held-out participant results. These local scores use BrainPilotBench participants, response coverage and the conventions below. The article also groups several sources under the two-step task. Direct numerical comparison with its Extended Data Table 1 requires matching splits and preprocessing.
 
-The [Centaur modeling supplement](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=5) describes the rational response table, generalized context, Rescorla–Wagner and odd-one-out model families. We fitted our implementations to the local public participant split. The task adaptations and scoring scope differ from the published comparisons. These scores do not estimate performance on the authors' private Test.
+## Prediction rules
 
-## What the models predict
+The [scorer](_shared/cognitive_baselines.py) starts a fresh state for every participant. It reads key assignments and new context through the current opening marker. The observed action enters the loss and then becomes history. Each possible key is a distinct one-byte answer with deterministic EOS, so the action NLL equals the total byte and EOS NLL.
 
-The [reference implementation](_shared/cognitive_baselines.py) starts each participant with fresh state. Only the new pre-response text, the participant's key mapping and previous action enter the state update. The observed current action enters the loss. Each action maps to one exact response string, so using its probability directly gives the same loss as factoring it into conditional byte probabilities through EOS.
+### Frey and Enkavi
 
-- **BART4** follows the [four-parameter balloon model](https://ccs-lab.github.io/hBayesDM/reference/bart_par4.html) with pooled maximum likelihood. For completed balloons let `s` count successful pumps and `t` count all pumps. The safety belief is `q = (phi + eta*s)/(1 + eta*t)`. At decision `l` starting at one, the pump probability is `sigmoid(tau * (-gamma/log(q) - l))`. A burst counts as one failed pump. It adds no collect action.
-- **Load3** is a conditional response table. It estimates the match response probability with add-one smoothing by load (1, 2, 3, 4, or 5+) and rule state (match, nonmatch, or insufficient history). Every letter advances memory, including unmarked letters. Matching ignores case and the history resets at each block.
-- **GCM1** uses a simplified generalized context model. Each previous example in the current rule contributes `exp(-sqrt(number of differing features))` to the category indicated by feedback. Size, color and shape are binary. One nonnegative coefficient scales the evidence difference before the logistic choice rule.
-- **RW+stop** adapts Rescorla–Wagner learning to three phases. Values start at zero per problem. Update the sampled lottery toward the observed `asinh(reward)` with separate positive and negative learning rates chosen on fit from {0.1, 0.3, 0.6}. Sampling and final choice have distinct logistic coefficients for previous lottery, log count difference and value difference. Free sampling adds a logistic stop probability from an intercept, log total draws, whether both lotteries were tried and absolute value difference. Count terms use `log(1 + count)`. The remaining probability is split between lotteries. Fixed draws and final choices exclude stop.
-- **DawHybrid** adapts the [Daw et al. two-step model](https://doi.org/10.1016/j.neuron.2011.02.027) for the [Zorowitz and Niv pilots](https://doi.org/10.17605/OSF.IO/2TGJD). The first decision combines learned rocket values, planning over the two possible planets and a preference for repeating the previous rocket. Within a planet the second decision compares the two alien values and includes a tendency to repeat the last choice on that planet.
-- **OOO16** fits a free 16-dimensional vector per object, initialized with NumPy seed 42. The logit for choosing one object is the dot product of the other two vectors. A three-way softmax normalizes the logits. Unseen objects use the zero vector. No pretrained embeddings are used.
+The [rational model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=10) learns a two-by-two matrix of logits per task. The ideal action indexes the row and the recorded action indexes the column. A softmax across each row gives the response probabilities. Two encoding conventions are needed for the transcripts.
+
+- **Balloon inflation.** The supplement leaves the ideal-action construction unspecified. We use the [standard 128-pump task](https://pmc.ncbi.nlm.nih.gov/articles/PMC10107752/) with a uniform burst point. Planning to collect after `n` successful pumps gives expected points `n(128 − n)/128`, maximized at 64. The ideal action is pump until 64 successes on this balloon, then collect. The recorded burst point never enters the decision. Row and column order is pump, collect.
+- **Adaptive N-back.** Compare the current letter with the letter N positions back within this block, ignoring case. Count unmarked letters and reset at block boundaries. A marked response before N previous letters uses the nonmatch row. This implements the [task's otherwise instruction](https://github.com/expfactory/expfactory-experiments/blob/master/adaptive_n_back/experiment.js). The table is shared across all values of N. Row and column order is match, nonmatch.
+
+### Badham and Hebart
+
+- **Shepard categorization.** The [generalized context model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=5) represents size, color and shape by three binary features. Each earlier example contributes `exp(−Euclidean distance)` to the category given by its feedback. A shared fitted coefficient multiplies the category sums before softmax. Examples reset with the rule.
+- **THINGS odd-one-out.** The [odd-one-out model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=9) fits an unconstrained 16-dimensional vector per object. The logit for selecting an object is the dot product of the other two vectors. A three-way softmax gives the probabilities. Objects absent from Fit receive a zero vector.
+
+### Wulff lottery sampling
+
+The [Rescorla–Wagner model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=7) uses one six-parameter policy across the whole problem. Each option starts at the same fitted value `d`. Update only the sampled option toward its observed raw payoff. The sign of the prediction error selects one of two learning rates. The logit for an available action is `a × value + b × previous-action indicator + c × prior selection count`. Counts start at zero and accumulate within the problem.
+
+The public formula leaves stop-key handling unspecified. To score all marked responses we treat stop as an available third action during free sampling only. Stop receives no payoff and its value stays at `d`. On the following paid choice neither lottery was the immediately preceding action. Fixed sampling and all paid choices normalize over two actions. All Fit participants contribute to the loss. The [authors' open-loop code](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/main/openloop/models.py) includes an optional 500-person memory workaround. Variable-length batches let us keep the full Fit split.
 
 ### Zorowitz two-step learning
 
-All action values start at 0.5. Each rocket starts with one pseudocount per planet. On landing, increment the observed rocket–planet count. For each rocket, the planned value is the count-weighted mean of the best alien value on each planet. The rocket logit for the first listed option is a weighted sum of first-minus-second differences in learned value and planned value plus the previous rocket sign (+1 for first, −1 for second, 0 initially). The alien logit uses the within-planet value difference and previous choice sign. Both use a logistic choice rule.
+The [dual-systems model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=6) follows the [authors' two-step implementation](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/main/openloop/models.py). Values start at zero. The first listed rocket has a 70% chance of reaching blue and the other has a 70% chance of reaching red. Compute each planned rocket value from these probabilities and the best current alien value on each planet. Mix planned and learned rocket values with one fitted weight. Add a repetition term only for the previous rocket. At the second decision use the two learned alien values on the observed planet. One inverse temperature scales both stages.
 
-After feedback, let `V` and `Q` be the chosen alien and rocket values before updating. With reward `r` equal to 1 for treasure and 0 for junk, set `δ = r − V`, `Q ← Q + α(V − Q + λδ)` and `V ← V + αδ`. No current reward is available to either decision. The shared learning rate and eligibility were chosen by pooled Fit likelihood over `α ∈ {0.05, 0.1, 0.2, 0.4, 0.65, 0.9}` and `λ ∈ {0, 0.5, 1}`. Value coefficients are nonnegative and repeat coefficients are free. The frozen fit uses `α = 0.4`, `λ = 0.5`, rocket coefficients (1.3494, 1.0346, 1.0956) and alien coefficients (2.6425, 0.4783).
+After feedback, let `V` and `Q` denote the chosen alien and rocket values before updating. With treasure coded as 1 and junk as 0, compute `δ = reward − V`, `Q ← Q + α(V − Q + λδ)` and `V ← V + αδ`. No current reward is available to either decision. The repeat indicator resets between participants.
 
 ### Historical MDP references
 
@@ -49,12 +58,13 @@ The retired panel reference [NeighborMix for Kumar](psych101-kumar2023disentangl
 
 ## Rebuilding a reference
 
-Preparation and scoring use only the Python standard library. The [offline fitting script](_shared/fit_cognitive_baselines.py) additionally uses NumPy 2.2.6 and SciPy 1.15.3. Start from a prepared workspace. For example, from the repository root with `WORKSPACE` set to the Frey workspace, run
+Preparation and scoring require only the Python standard library. For [offline fitting](_shared/fit_centaur.py) we used Python 3.12, CPU PyTorch 2.7.1 and `schedulefree==1.4.1`. Following the [published training protocol](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/main/openloop/trainers.py), one parameter set maximizes the pooled likelihood over 1,000 full-batch Schedule-Free AdamW steps at learning rate 0.1. Save the optimizer's evaluation parameters. We use float64, one CPU thread and local seed 42. These numerical settings and initialization choices are local reproducibility conventions. The rational tables and categorization coefficient start at zero. The object vectors start with independent normal coordinates of standard deviation 0.1. The historical MDP refits use NumPy and SciPy.
+
+From the repository root, set `WORKSPACE` to a prepared Frey workspace and run
 
 ```sh
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-  python3 tasks/psychology/_shared/fit_cognitive_baselines.py \
+python3 tasks/psychology/_shared/fit_cognitive_baselines.py \
   psych101-frey2017risk-exp1 "$WORKSPACE/public_data" /tmp/frey-refit.json
 ```
 
-The script verifies the train file and uses only the fit participant group for estimation. Each [frozen parameter file](_shared/cognitive/) records the experiment, model version, train hash and hash of the sorted fit participant IDs. The task contract pins the parameter file by SHA-256. Numerical optimizers can vary slightly across platforms. Compare predictions before replacing any pinned model. The offline initialization seed is separate from the three submission seeds.
+The script verifies `train.jsonl` and exports a [parameter file](_shared/cognitive/) with the model ID, version, experiment, train hash and hash of sorted Fit participant IDs. The task contract pins the file by SHA-256. A change to weights requires a new pin and refreshed public reference scores. Use fresh Agent workspaces to avoid stale reports. Agent-facing reports omit model identities. The public scoring sidecar retains the identity and version.

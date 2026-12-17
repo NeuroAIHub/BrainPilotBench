@@ -6,22 +6,27 @@ import math
 import re
 
 MODELS = {
-    "frey2017risk/exp1.csv": "BART4",
-    "enkavi2019adaptivenback/exp1.csv": "Load3",
+    "frey2017risk/exp1.csv": "Rational",
+    "enkavi2019adaptivenback/exp1.csv": "Rational",
     "badham2017deficits/exp1.csv": "GCM1",
-    "wulff2018sampling/exp1.csv": "RW+stop",
+    "wulff2018sampling/exp1.csv": "RescorlaWagner",
     "kumar2023disentangling/exp1.csv": "NeighborMix",
     "tomov2020discovery/exp2.csv": "Map+stick",
-    "zorowitz2023data/exp1.csv": "DawHybrid",
+    "zorowitz2023data/exp1.csv": "DualSystems",
     "hebart2023things/exp1.csv": "OOO16",
 }
-VERSION = "cognitive-baselines-v1"
+VERSION = "centaur-psych101-v1"
+LEGACY = {"NeighborMix", "Map+stick"}
+
+
+def version_for(experiment):
+    return "cognitive-baselines-v1" if MODELS[experiment] in LEGACY else VERSION
 
 
 def provenance(spec, fit_ids):
     exp = spec["experiment_id"]
     ids = json.dumps(sorted(fit_ids), separators=(",", ":")).encode()
-    return {"version": VERSION, "id": MODELS[exp], "experiment": exp,
+    return {"version": version_for(exp), "id": MODELS[exp], "experiment": exp,
             "train_sha256": spec["splits"]["train"]["sha256"],
             "fit_ids_sha256": hashlib.sha256(ids).hexdigest()}
 
@@ -45,44 +50,46 @@ def binary_loss(logit, positive):
     return max(0.0, z) + math.log1p(math.exp(-abs(z)))
 
 
-class Balloon:
+class Rational:
+    """Centaur's softmax table. Rows and columns follow the two canonical actions."""
+    @classmethod
+    def loss(cls, params, state, phase, action):
+        first, second = params["theta"][state]
+        return binary_loss(first - second, action == cls.first_action)
+
+
+class Balloon(Rational):
+    first_action = "pump"
+
+    # For a uniform burst point in 1..128, n*(128-n)/128 peaks at n=64.
+    # Use the same policy on every balloon, never its eventual burst point.
     def __init__(self):
-        self.successes = self.total = self.pumps = 0
+        self.pumps = 0
 
     def observe(self, context, keys, previous):
-        if previous == "pump":
-            self.pumps += 1
         if "Balloon " in context:
-            # Freeze beliefs throughout a balloon. A burst ends on a pump.
-            self.total += self.pumps
-            self.successes += self.pumps - int(previous == "pump" and "explodes" in context)
             self.pumps = 0
-        return self.successes, self.total, self.pumps + 1
-
-    @staticmethod
-    def loss(params, state, phase, action):
-        successes, total, step = state
-        belief = (params["phi"] + params["eta"] * successes) / (1 + params["eta"] * total)
-        threshold = -params["gamma"] / math.log(belief)
-        return binary_loss(params["tau"] * (threshold - step), action == "pump")
+        elif previous == "pump":
+            self.pumps += 1
+        return int(self.pumps >= 64)
 
 
-class Memory:
+class Memory(Rational):
+    first_action = "match"
+
     def observe(self, context, keys, previous):
-        # A gap between marked responses can contain whole blocks or unscored letters.
+        # Every displayed letter occupies a position, even without a marked key.
         for load, letter in re.findall(r"Block \d+, N = (\d+):|You see the letter ([A-Za-z])", context):
             if load:
                 self.lag, self.history = int(load), []
             else:
                 letter = letter.lower()
-                truth = 2 if len(self.history) < self.lag else int(self.history[-self.lag] == letter)
+                match = len(self.history) >= self.lag and self.history[-self.lag] == letter
                 self.history.append(letter)
-        return 3 * min(self.lag, 5) + truth
+        return int(not match)
 
-    @staticmethod
-    def loss(params, state, phase, action):
-        probability = params["match"][state]
-        return -math.log(probability if action == "match" else 1 - probability)
+
+RATIONAL_TASKS = {"frey2017risk/exp1.csv": Balloon, "enkavi2019adaptivenback/exp1.csv": Memory}
 
 
 class Exemplars:
@@ -101,77 +108,81 @@ class Exemplars:
         return binary_loss(params["beta"] * state, action == "category1")
 
 
+LOTTERY_ACTIONS = ("lottery1", "lottery2", "stop")
+
+
+def lottery_observation(context):
+    """Identify a boundary or the outcome of the previous draw, never the current one."""
+    start = "new choice problem" in context
+    reward = re.search(r"and observe (.*?) points", context)
+    return start, float(reward[1]) if reward else None
+
+
 class Lotteries:
+    """One RW softmax over the available actions, with shared coefficients."""
     def __init__(self, params):
         self.params = params
 
     def observe(self, context, keys, previous):
-        if "new choice problem" in context:
-            self.counts, self.values, self.sticky = [0, 0], [0.0, 0.0], 0
-        elif "and observe" in context:
-            index = ("lottery1", "lottery2").index(previous)
-            reward = float(re.search(r"and observe (.*?) points", context)[1])
-            delta = math.asinh(reward) - self.values[index]
-            alpha = self.params["alpha_positive" if delta >= 0 else "alpha_negative"]
-            self.values[index] += alpha * delta
-            self.counts[index] += 1
-            self.sticky = 1 - 2 * index
-        a, b = self.counts
-        diff = self.values[0] - self.values[1]
-        choice = (self.sticky, math.log1p(a) - math.log1p(b), diff)
-        stop = (1, math.log1p(a + b), int(min(a, b) > 0), abs(diff))
-        return choice, stop
+        start, reward = lottery_observation(context)
+        if start:
+            self.values = [self.params["initial"]] * 3
+            self.counts = [0] * 3
+            last = None
+        else:
+            last = LOTTERY_ACTIONS.index(previous)
+            self.counts[last] += 1
+            if reward is not None:
+                delta = reward - self.values[last]
+                alpha = self.params["alpha_positive" if delta >= 0 else "alpha_negative"]
+                self.values[last] += alpha * delta
+        a, b, c = self.params["weights"]
+        return tuple(a * v + b * (last == i) + c * self.counts[i] for i, v in enumerate(self.values))
 
     @staticmethod
     def loss(params, state, phase, action):
-        choice, stop = state
-        loss = 0.0
-        if phase == "sample_free":
-            loss = binary_loss(dot(params["stop"], stop), action == "stop")
-            if action == "stop":
-                return loss
-        weights = params["final" if phase == "final" else "sample"]
-        return loss + binary_loss(dot(weights, choice), action == "lottery1")
+        logits = state if phase == "sample_free" else state[:2]
+        peak = max(logits)
+        return peak + math.log(sum(math.exp(v - peak) for v in logits)) - logits[LOTTERY_ACTIONS.index(action)]
 
 
 class TwoStep:
-    """Daw-style SARSA(lambda) and planning with learned transition probabilities."""
+    """Dual systems with fixed 70/30 transitions and first-stage perseveration."""
     def __init__(self, params):
         self.alpha = params["alpha"]
         self.eligibility = params["eligibility"]
-        self.rockets = [0.5, 0.5]
-        self.aliens = {"blue": [0.5, 0.5], "red": [0.5, 0.5]}
-        self.landings = [[1, 1], [1, 1]]
-        self.repeat = {"rocket": 0, "blue": 0, "red": 0}
+        self.rockets = [0.0, 0.0]
+        self.aliens = {"blue": [0.0, 0.0], "red": [0.0, 0.0]}
 
     def observe(self, context, keys, previous):
         phase, reward = context
         if phase != "rocket":
             self.rocket = int(previous[-1])
             self.planet = phase
-            self.landings[self.rocket][int(phase == "red")] += 1
-            self.repeat["rocket"] = 1 - 2 * self.rocket
             values = self.aliens[phase]
-            return values[0] - values[1], self.repeat[phase]
+            return values[0] - values[1]
 
+        repeat = 0
         if previous is not None:
-            # The second-stage value is the estimate before seeing the outcome.
             alien = int(previous[-1])
             values = self.aliens[self.planet]
             delta = reward - values[alien]
             target = values[alien] + self.eligibility * delta
             self.rockets[self.rocket] += self.alpha * (target - self.rockets[self.rocket])
             values[alien] += self.alpha * delta
-            self.repeat[self.planet] = 1 - 2 * alien
+            repeat = 1 - 2 * self.rocket
 
-        p, q = (counts[0] / sum(counts) for counts in self.landings)
-        planned = (p - q) * (max(self.aliens["blue"]) - max(self.aliens["red"]))
-        return self.rockets[0] - self.rockets[1], planned, self.repeat["rocket"]
+        # Rocket 0 usually reaches blue. Rocket 1 usually reaches red.
+        planned = 0.4 * (max(self.aliens["blue"]) - max(self.aliens["red"]))
+        return self.rockets[0] - self.rockets[1], planned, repeat
 
     @staticmethod
     def loss(params, state, phase, action):
-        weights = params["rocket" if phase == "rocket" else "alien"]
-        return binary_loss(dot(weights, state), action.endswith("0"))
+        if phase == "rocket":
+            learned, planned, repeat = state
+            weight = params["mix"]
+            state = (1 - weight) * learned + weight * planned + params["stickiness"] * repeat
+        return binary_loss(params["beta"] * state, action.endswith("0"))
 
 
 NAV_KEYS = ("north", "west", "south", "east", "end")
@@ -274,9 +285,11 @@ def states(events, model):
 def scored_events(events, reference):
     params = reference["parameters"]
     name = reference["id"]
-    models = {"BART4": Balloon, "Load3": Memory, "GCM1": Exemplars,
-              "OOO16": OddOneOut, "NeighborMix": Grid, "Map+stick": Navigation}
-    parameterized = {"RW+stop": Lotteries, "DawHybrid": TwoStep}
-    model = parameterized[name](params) if name in parameterized else models[name]()
+    if name == "Rational":
+        model = RATIONAL_TASKS[reference["experiment"]]()
+    elif name in ("RescorlaWagner", "DualSystems"):
+        model = {"RescorlaWagner": Lotteries, "DualSystems": TwoStep}[name](params)
+    else:
+        model = {"GCM1": Exemplars, "OOO16": OddOneOut, "NeighborMix": Grid, "Map+stick": Navigation}[name]()
     for phase, legal, action, state in states(events, model):
         yield phase, legal, action, model.loss(params, state, phase, action)
