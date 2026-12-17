@@ -1,0 +1,67 @@
+{
+  "datasets": [
+    {
+      "name": "brain",
+      "uri": "local://.cache/pereira/assy_Pereira2018_language.nc",
+      "sha256": "9e4d695a8446485920a108b3681cdf0d9bf7bb55780d32d367d68542363629f8",
+      "bytes": 35604141,
+      "scope": "private"
+    },
+    {
+      "name": "features-243",
+      "uri": "local://artifacts/fp32/mistral-7b-pereira243/activations.npy",
+      "sha256": "6d8b6e3641cd858374b0f4928d21c3dfef69478edc805c5f7981f2de806e8b2d",
+      "bytes": 127402112,
+      "scope": "private"
+    },
+    {
+      "name": "stimuli-243",
+      "uri": "local://artifacts/fp32/mistral-7b-pereira243/stimuli.json",
+      "sha256": "c102f91acf27b98b90df9301b3fc8c15eff07be729226bf3098188ddb634bb39",
+      "bytes": 259920,
+      "scope": "private"
+    },
+    {
+      "name": "reference-243",
+      "uri": "local://artifacts/fp32/mistral-7b-pereira243/score-layer-31.json",
+      "sha256": "383108adcd915ad025f690d5d0c1ea88db3fce8165548cba2f1df069cb182680",
+      "bytes": 292,
+      "scope": "private"
+    },
+    {
+      "name": "ceiling-243",
+      "uri": "local://.cache/benchmark-data/ceiling_Pereira2018_243sentences-ridge.nc",
+      "sha256": "6dc68b20550ae653460322c9e0a59f46eb9975b1ae42a0cefc840aff48943c83",
+      "bytes": 1205,
+      "scope": "private"
+    },
+    {
+      "name": "features-384",
+      "uri": "local://artifacts/fp32/mistral-7b-pereira384/activations.npy",
+      "sha256": "d6aa962597296bec99794343fa74513681b5d6865ad35e449240b3074d72ac0d",
+      "bytes": 201326720,
+      "scope": "private"
+    },
+    {
+      "name": "stimuli-384",
+      "uri": "local://artifacts/fp32/mistral-7b-pereira384/stimuli.json",
+      "sha256": "94e3e71a0a63e38d57ef2dd0e47a3c34eac1e88a6f67528b41339d7b24598eb1",
+      "bytes": 275744,
+      "scope": "private"
+    },
+    {
+      "name": "reference-384",
+      "uri": "local://artifacts/fp32/mistral-7b-pereira384/score-layer-31.json",
+      "sha256": "db492ef3dd2f1e6fe94b80a205eca922858ed33971711a04985d7d3cf895ec1f",
+      "bytes": 307,
+      "scope": "private"
+    },
+    {
+      "name": "ceiling-384",
+      "uri": "local://.cache/benchmark-data/ceiling_Pereira2018_384sentences-ridge.nc",
+      "sha256": "000d05433df1f4993715ac86bf282f74744e1dda2787d19b0524332cce8eb357",
+      "bytes": 1205,
+      "scope": "private"
+    }
+  ]
+}

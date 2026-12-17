@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Public-valid controller: current targets stay outside the model container."""
+"""Causal scoring controller: current targets stay outside the model container."""
 
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ class Worker:
         if worker.is_symlink() or not worker.is_file():
             raise ValueError("Trusted worker source missing")
         cmd = ["docker", "run", "-i", "--rm", "--name", self.name,
-               "--network", "none", "--read-only", "--cap-drop", "ALL",
+               "--network", "none", "--log-driver", "none", "--read-only", "--cap-drop", "ALL",
                "--security-opt", "no-new-privileges", "--pids-limit", "32",
                "--cpus", "2", "--memory", "4g", "--user", "65532:65532",
                "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m,mode=1777",
@@ -111,8 +111,12 @@ class Worker:
                "--mount", f"type=bind,source={stage.resolve()},target=/artifact,readonly",
                "--mount", f"type=bind,source={worker},target=/worker.py,readonly",
                "--entrypoint", "python3", image, "-I", "/worker.py", "--seed", str(seed)]
+        self.start(cmd)
+
+    def start(self, cmd, **kwargs):
+        self.prefix_length = 0
         self.process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, bufsize=0)
+                                        stderr=subprocess.DEVNULL, bufsize=0, **kwargs)
         assert self.process.stdin is not None and self.process.stdout is not None
         os.set_blocking(self.process.stdin.fileno(), False)
         os.set_blocking(self.process.stdout.fileno(), False)
@@ -120,6 +124,15 @@ class Worker:
     def request(self, payload: dict, deadline: float) -> dict:
         process = self.process
         assert process.stdin is not None and process.stdout is not None
+        # Prefixes grow monotonically within a transcript. Transmit only the new
+        # causal suffix to avoid quadratic traffic on long Test trajectories.
+        if payload["op"] == "new_participant":
+            self.prefix_length = 0
+        elif payload["op"] == "predict_byte":
+            payload = dict(payload)
+            prefix = payload.pop("prefix")
+            payload["append"] = prefix[self.prefix_length:]
+            self.prefix_length = len(prefix)
         encoded = (json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
         if len(encoded) > MAX_QUERY_BYTES:
             raise ValueError("Causal query exceeds bounded IPC size")
@@ -172,19 +185,30 @@ class Worker:
                 process.kill()
                 process.wait(timeout=5)
         finally:
-            subprocess.run(["docker", "rm", "-f", self.name], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=10, check=False)
+            if self.name:
+                subprocess.run(["docker", "rm", "-f", self.name], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=10, check=False)
+            if process.stdout:
+                process.stdout.close()
 
 
-def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: float, image: str) -> dict:
-    worker = Worker(stage, seed, image)
+def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: float, image: str,
+               *, split="valid", worker_factory=None) -> dict:
+    grid_panel = False
+    if spec.get("behavior_baselines_version"):
+        from behavior_baselines import GRID, decisions
+        grid_panel = spec["experiment_id"] == GRID
+    worker = (worker_factory or Worker)(stage, seed, image)
     losses = []
+    legal_losses = []
     try:
         for row in rows:
             ready = worker.request({"op": "new_participant"}, deadline)
             if ready != {"ready": True}:
                 raise ValueError("Model worker did not reset participant state")
             transcript = parse_transcript(row["text"])
+            if grid_panel:
+                grid_support = decisions(GRID, row["text"])
             for span in transcript.responses:
                 prefix = transcript.prefix_for(span.response_id)
                 if spec["response_space_profile"] == "byte_next_v1":
@@ -205,6 +229,10 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
                         if symbol != 256:
                             prior.append(symbol)
                     losses.append(math.fsum(token_losses) if all(math.isfinite(v) for v in token_losses) else math.inf)
+                    if grid_panel:
+                        _, legal, action = next(grid_support)
+                        if action in legal:
+                            legal_losses.append(losses[-1])
                 else:
                     options = displayed_options(prefix, spec)
                     if len(options) != spec["response_space_size"] or span.raw not in options:
@@ -215,20 +243,31 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
                     probabilities = checked_probabilities(reply.get("probabilities"), options)
                     probability = probabilities[span.raw]
                     losses.append(-math.log(probability) if probability else math.inf)
-        if len(losses) != spec["splits"]["valid"]["responses"]:
-            raise ValueError("Public validation response coverage changed")
+        if len(losses) != spec["splits"][split]["responses"]:
+            raise ValueError("Response coverage changed")
         infinite = any(math.isinf(loss) for loss in losses)
-        return {"seed": seed, "nll": None if infinite else math.fsum(losses) / len(losses),
-                "infinite_nll": infinite, "responses": len(losses)}
+        result = {"seed": seed, "nll": None if infinite else math.fsum(losses) / len(losses),
+                  "infinite_nll": infinite, "responses": len(losses)}
+        if grid_panel:
+            legal_sum = math.fsum(legal_losses)
+            result["legal_responses"] = len(legal_losses)
+            result["legal_nll"] = legal_sum / len(legal_losses) if legal_losses and math.isfinite(legal_sum) else None
+        return result
     finally:
         worker.close()
 
 
 def score(bundle: Path, public_dir: Path, spec: dict, image: str) -> tuple[dict, dict]:
-    checked_split(public_dir / "valid.jsonl", spec, "valid")
-    rows = [json.loads(line) for line in (public_dir / "valid.jsonl").open(encoding="utf-8")]
-    if len(rows) != spec["splits"]["valid"]["rows"]:
-        raise ValueError("Public participant count changed")
+    return score_split(bundle, public_dir, spec, image, split="valid")
+
+
+def score_split(bundle, data, spec, image, *, split, worker_factory=None, train_path=None, frozen_files=None):
+    source = data / f"{split}.jsonl"
+    checked_split(source, spec, split)
+    with source.open(encoding="utf-8") as stream:
+        rows = [json.loads(line) for line in stream]
+    if len(rows) != spec["splits"][split]["rows"]:
+        raise ValueError("Participant count changed")
     scoring_minutes = spec.get("scoring_timeout_min", 30)
     if type(scoring_minutes) is not int or not 2 <= scoring_minutes <= 240:
         raise ValueError("Invalid finite scoring time budget")
@@ -240,13 +279,20 @@ def score(bundle: Path, public_dir: Path, spec: dict, image: str) -> tuple[dict,
         inner_seconds = min(MAX_SCORING_SECONDS, (scoring_minutes - 1) * 60)
     deadline = time.monotonic() + inner_seconds
     with tempfile.TemporaryDirectory(prefix="bpb-psych-stage-") as temp:
-        stage = Path(temp)
+        stage = Path(temp) / "jail" / "artifact"
+        stage.mkdir(parents=True)
+        stage.parent.chmod(0o755)
         model_hash = stage_required(bundle, stage, spec)
-        stage.chmod(0o755)
-        results = [score_seed(stage, seed, rows, spec, deadline, image) for seed in (0, 1, 2)]
+        if frozen_files is not None:
+            for path in stage.glob("seed-*/*"):
+                if digest(path) != frozen_files["submission/" + path.relative_to(stage).as_posix()]:
+                    raise ValueError("Staged inference file differs from frozen submission")
+        stage.chmod(0o555)
+        results = [score_seed(stage, seed, rows, spec, deadline, image,
+                              split=split, worker_factory=worker_factory) for seed in (0, 1, 2)]
     infinite = any(item["infinite_nll"] for item in results)
     flat = {"nll_infinite": int(infinite),
-            "responses": spec["splits"]["valid"]["responses"], "participants": len(rows)}
+            "responses": spec["splits"][split]["responses"], "participants": len(rows)}
     if spec["response_space_profile"] != "byte_next_v1":
         flat["uniform_reference_nll"] = math.log(spec["response_space_size"])
     if not infinite:
@@ -260,6 +306,35 @@ def score(bundle: Path, public_dir: Path, spec: dict, image: str) -> tuple[dict,
               "inference_image": image, "labels_mounted_into_worker": False,
               "inference_protocol": spec["response_space_profile"],
               "metric_version": spec.get("metric_version", "closed-categorical-v1")}
+    if split == "test":
+        detail.update(status="test_infinite_loss" if infinite else "scored_private_test", scope="private_test",
+                      inference_backend=os.environ["BPB_SUBMISSION_ISOLATION"])
+    if "behavior_baselines_version" in spec:
+        from behavior_baselines import VERSION, evaluate, fit
+        if spec["behavior_baselines_version"] != VERSION:
+            raise ValueError("Unknown behavioral reference version")
+        # Recompute using trusted code and pinned data, never agent-reported scores.
+        references = evaluate(data, spec, fit(data, spec, train_path=train_path), split)
+        detail["behavior_baselines"] = references
+        flat["baseline_outside_support"] = references["outside_support"]
+        if "grid_lapse" in references:
+            flat["grid_lapse_rate"] = references["grid_lapse"]["rate"]
+            flat["grid_revisits"] = references["revisits"]
+        for name in ("chance", "base_rate", "cognitive"):
+            for key in (f"{name}_nll", f"legal_{name}_nll"):
+                if references.get(key) is not None:
+                    flat[key] = references[key]
+        if "legal_responses" in results[0]:
+            if any(item["legal_responses"] != references["legal_responses"] for item in results):
+                raise ValueError("Grid response subsets differ")
+            if all(item["legal_nll"] is not None for item in results):
+                flat["legal_model_nll"] = math.fsum(item["legal_nll"] for item in results) / len(results)
+        # Full and unrevealed-only gains each use matching response sets.
+        for prefix, model_key in (("", "mean_response_nll"), ("legal_", "legal_model_nll")):
+            for name in ("base_rate", "cognitive"):
+                key = f"{prefix}{name}_nll"
+                if model_key in flat and key in flat:
+                    flat[f"{prefix}nll_gain_over_{name}"] = flat[key] - flat[model_key]
     return flat, detail
 
 

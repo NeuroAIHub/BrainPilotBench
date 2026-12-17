@@ -76,6 +76,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -B -m unittest discover -s tasks/alignment/_shared
           python3 -B tasks/eeg/_shared/test_boundaries.py
           python3 -B tasks/eeg/_shared/test_private_score.py
           python3 -B tasks/_shared/evaluator/test_score.py
@@ -87,6 +88,9 @@ jobs:
           python3 -B tasks/eeg/_preparation/test_seizure_contract.py
           python3 -B tasks/psychology/_shared/test_stage_public_packet.py
           python3 -B tasks/psychology/_shared/test_published_cache.py
+          python3 -B tasks/psychology/_shared/test_behavior_baselines.py
+          python3 -B tasks/psychology/_shared/test_local_splits.py
+          python3 -B tasks/psychology/_shared/test_private_evaluator.py
           # Byte protocol's Docker integration cases skip without its pinned image.
           python3 -B tasks/psychology/_shared/test_byte_protocol.py
       - name: Prepare Docker isolation smoke images

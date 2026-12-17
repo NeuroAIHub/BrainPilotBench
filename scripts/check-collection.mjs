@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { discoverTaskDirs } from "../dist/discover.js";
 import { loadTask } from "../dist/loader.js";
 import { loadCategories } from "../dist/categories.js";
-import { readEvaluatorLock } from "../dist/evaluator.js";
+import { isPsych101Panel, readEvaluatorLock } from "../dist/evaluator.js";
 import { readMouseAcceptance } from "./mouse-acceptance.mjs";
 import { validateTaskSchema } from "../dist/validate.js";
 import { readInvasiveCandidates, invasiveDomains, invasiveCatalogRow } from "./invasive-candidates.mjs";
@@ -46,7 +46,7 @@ const baselinePsychRunnable = new Set([
   "psych101-steingroever2015data-exp3",
   "psych101-wilson2014humans-exp5",
 ]);
-const domains = new Set(["eeg", "psychology", "mri", "connectomics", ...mouseDomains, ...invasiveDomains]);
+const domains = new Set(["eeg", "psychology", "mri", "connectomics", "alignment", ...mouseDomains, ...invasiveDomains]);
 
 function fail(message) { errors.push(message); }
 function readJson(path, label) {
@@ -295,7 +295,8 @@ if (catalog) {
             : id === "falcon-h1-reach-grasp" ? "source_only" : undefined;
           if (entry.hosted_data_availability !== hostedAvailability)
             fail(`catalog ${id}: hosted public availability mismatch`);
-          const publicAccess = hostedPublic ? "pinned_public_snapshot" : access(publicDatasets);
+          const publicAccess = domain === "alignment" && !publicDatasets.length
+            ? "bundled_task_contract" : hostedPublic ? "pinned_public_snapshot" : access(publicDatasets);
           if (entry.data_access !== publicAccess)
             fail(`catalog ${id}: public data access mismatch`);
           if (invasive) {
@@ -310,7 +311,11 @@ if (catalog) {
           let hostedMouseEvaluator = false;
           if (existsSync(join(runnables.get(id).dir, "evaluator.lock")) && !privateIncrement?.byId.has(id)) {
             try {
-              if (domain === "animal-behavior") {
+              if (domain === "psychology" && isPsych101Panel(runnables.get(id).task)) {
+                sourceEvaluator = readEvaluatorLock(runnables.get(id).task).schema === "bpb-evaluator-source/1";
+                if (entry.evaluation_scope !== "public_validation_and_owner_test")
+                  fail(`catalog ${id}: Psych-101 scoring scope mismatch`);
+              } else if (domain === "animal-behavior") {
                 const acceptedMouse = readMouseAcceptance(repo, runnables.get(id).task);
                 const lock = readEvaluatorLock(runnables.get(id).task);
                 sourceEvaluator = !!acceptedMouse && lock.schema === "bpb-evaluator-source/1";

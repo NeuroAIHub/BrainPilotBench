@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -67,11 +69,81 @@ class PublishedSplitCacheTests(unittest.TestCase):
         self.assertFalse(any("private" in str(p).lower() or "test" in p.name.lower()
                              for p in self.output.rglob("*")))
 
+    def test_panel_workspace_omits_the_reference_identity_and_rejects_stale_specs(self):
+        self.cache_split("train")
+        self.cache_split("valid")
+        self.spec.update(task_id="psych101-enkavi2019adaptivenback-exp1",
+                         cognitive_baseline={"id": "example", "sha256": "a" * 64})
+        self.contract.write_text(json.dumps(self.spec))
+        prepare_public.prepare(self.contract, self.output, self.source, None, agent_workspace=True)
+        staged = self.output / "spec.json"
+        self.assertEqual(json.loads(staged.read_text()),
+                         {k: v for k, v in self.spec.items() if k != "cognitive_baseline"})
+        self.assertEqual(json.loads(self.contract.read_text()), self.spec)
+        prepare_public.prepare(self.contract, self.output, self.source, None, agent_workspace=True)
+        staged.write_text(self.contract.read_text())
+        with self.assertRaisesRegex(ValueError, "fresh workspace"):
+            prepare_public.prepare(self.contract, self.output, self.source, None, agent_workspace=True)
+
     def test_two_cached_splits_work_when_old_source_is_absent(self) -> None:
         self.cache_split("train")
         self.cache_split("valid")
         prepare_public.prepare(self.contract, self.output, self.root / "missing-source", None)
         self.assert_public_output()
+
+    def run_score_entry(self, **overrides: str) -> subprocess.CompletedProcess:
+        """Run the real shell entry and controller against a tiny public contract."""
+        shared = Path(__file__).resolve().parent
+        task = self.root / "psych101-badham2017deficits-exp1"
+        (task / "checks").mkdir(parents=True)
+        (self.root / "_shared").symlink_to(shared, target_is_directory=True)
+        entry = task / "checks" / "check.sh"
+        shutil.copyfile(shared.parent / task.name / "checks" / "check.sh", entry)
+        shutil.copyfile(self.contract, task / "contract.json")
+        bundle = self.root / "bundle"
+        # Stop at the report check, before any Docker worker can be started.
+        (bundle / "artifacts" / "submission").mkdir(parents=True)
+        self.output = bundle / ".psych101-public"
+        env = dict(os.environ, BPB_PSYCH101_PUBLIC_TASK_DIR="", BPB_OFFICIAL_SCORING="0",
+                   BPB_INFERENCE_IMAGE="", BPB_PSYCH101_IMAGE="", PYTHONDONTWRITEBYTECODE="1")
+        env.update(overrides)
+        return subprocess.run(["bash", str(entry)], cwd=bundle, env=env,
+                              capture_output=True, text=True, timeout=15)
+
+    def test_score_entry_uses_cached_splits_without_original_source(self) -> None:
+        self.cache_split("train")
+        self.cache_split("valid")
+        result = self.run_score_entry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.output.is_dir(), result.stderr)
+        self.assert_public_output()
+        sidecar = json.loads((self.output.parent / "psych101-public-validation.json").read_text())
+        self.assertEqual(sidecar["reason"], "Missing report.md")
+        self.assertNotIn("BPB_SCORES", result.stdout)
+
+    def test_score_entry_rejects_incomplete_cache_before_scoring(self) -> None:
+        self.cache_split("train")
+        result = self.run_score_entry()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Incomplete cached public package: missing valid.jsonl", result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertFalse((self.output.parent / "psych101-public-validation.json").exists())
+        self.assertNotIn("BPB_SCORES", result.stdout)
+
+    def test_score_entry_without_data_explains_how_to_fetch(self) -> None:
+        result = self.run_score_entry()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("bp-bench fetch psych101-badham2017deficits-exp1 --public", result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertNotIn("BPB_SCORES", result.stdout)
+
+    def test_official_scoring_rejected_before_public_preparation(self) -> None:
+        result = self.run_score_entry(BPB_OFFICIAL_SCORING="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.output.exists())
+        sidecar = json.loads((self.output.parent / "psych101-public-validation.json").read_text())
+        self.assertEqual(sidecar["status"], "official_scoring_rejected")
+        self.assertNotIn("BPB_SCORES", result.stdout)
 
     def test_wrong_cached_hash_and_size_fail_closed(self) -> None:
         corrupted = bytearray(self.splits["train"])

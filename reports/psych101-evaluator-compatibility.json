@@ -1,0 +1,25 @@
+{
+  "schema": "bpb-psych101-evaluator-compatibility/1",
+  "scope": "Add the local Psych-101 panel Test adapter and isolated scoring option. The historical hosted evaluator bindings and original receipt are unchanged.",
+  "files": {
+    "src/cli.ts": {
+      "previous_sha256": "ba0e65b58a8dbba3f90e16a7b24313d36bc68912f9b435e662b44bcf140d166a",
+      "current_sha256": "729e50ddad3028a531ac851743c1a121d8810aa47c844b86b55d5c0826974bd6"
+    },
+    "src/evaluator.ts": {
+      "previous_sha256": "a07fd84b9f8fb697570f39302c6174033776f7bcf832c3a0e1003ad28051aec9",
+      "current_sha256": "f9f83796b4c79f7f4a64e7614bf36ff0e14e150103df7be27c72c37b4c0d4a65"
+    },
+    "src/private-score.ts": {
+      "previous_sha256": "0ee370d5c229bd5567aed53ec95e9bcebbbf14530ae6693ba385f158a94d28a6",
+      "current_sha256": "7abe69bd864bb468d13fe51b31f2fc4034725e7a4c540c517ed53592c0ed0939"
+    },
+    "src/workflow.ts": {
+      "previous_sha256": "6913bdbc2cb9db20873b7cc00d19ac3dbff94d1f31094102c7662467354bfd99",
+      "current_sha256": "0ef1bbe3b295874eeca60f23b871456bc587b2c8e5db0c18acd1e6179cfd0b25"
+    }
+  },
+  "test_path": "src/psych101-private.test.ts",
+  "test_sha256": "2a3d59d08f125fda29ab68e720c5c26c13e9a5570bb92fb9d1ce12e3833f01bb",
+  "historical_publication_replayed": false
+}

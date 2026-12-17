@@ -63,7 +63,8 @@ Each task provides a research question, data access, an environment, a submissio
 Individual task READMEs specify the splits, metrics, and validation evidence.
 FALCON-derived tasks use BrainPilotBench splits and report adapted-protocol scores.
 The [collection guide](docs/shared-task-collection.md) documents reference checks, retained protocols, and candidates excluded from the runnable count.
-The [catalog](tasks/catalog.json) lists task IDs and availability.
+The [catalog](tasks/catalog.json) lists task IDs and availability. This development branch adds ten [Brain-Score layer-selection tasks](tasks/alignment/README.md) and two [research pilots with independent reproduction and held-out research scores](tasks/alignment/research-pilots.md) after the 118-task v1 snapshot.
+The Brain-Score research participant archive is planned for Hugging Face. Until publication, obtain it from the benchmark operator. See [running Brain-Score on another machine](tasks/alignment/README.md#running-on-another-machine) for the participant and evaluator workflows.
 
 ### v1 data access
 
@@ -71,7 +72,7 @@ Public data cover **117 of 118 tasks**, including all six mouse tasks.
 Each hosted task uses `tasks/<category>/<task-id>/public/`, with revisions, sizes, and hashes pinned in its `data.lock`.
 H1 requires original-source preparation under its Data Use Agreement. Browse the [public Hugging Face collection](https://huggingface.co/datasets/BrainPilot-Bench/Tasks-Data-Public/tree/main/tasks).
 
-Private evaluator packages cover 35 tasks, with three retained tasks using legacy private routes.
+Hosted private evaluator packages cover 35 tasks. Six [Psych-101 tasks](tasks/psychology/local-data-isolation.md#private-test-scoring) use locally prepared Test files. Three retained tasks use legacy private routes.
 Evaluator-only inputs stay outside Agent workspaces. See the [data preparation guide](docs/data-preparation.md) and [private evaluation guide](docs/private-evaluation.md).
 
 ## Quick start

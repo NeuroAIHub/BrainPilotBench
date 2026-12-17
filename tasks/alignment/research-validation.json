@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-03",
+  "adapter": "manual",
+  "agent": "fixed-reference@1",
+  "checks": [
+    "public-only fetch, collection, verify, owner seal and CLI score",
+    "both graders produced metrics on the reference and rejected the empty bundle",
+    "real-package regression tests for disjoint units, unlabeled public features, independent grading, immutable receipts and rejection of Pearson-equivalent comparators",
+    "UID nobody read the public package and was denied access to both owner test targets, seals and grader source",
+    "regenerated both packages in fresh directories, including a new DistilGPT2 forward pass with four BLAS threads, and matched all ten locked files byte for byte"
+  ],
+  "execution": "Local CPU reference process. Formal isolated participant run pending.",
+  "tasks": {
+    "brainscore-research-distilgpt2": {
+      "version": "0.1",
+      "data_lock_sha256": "72aff9200c63bebf0c085d162224452bdf4a7f1360575a665e280e2352cee24d",
+      "scorers_passed": 2,
+      "reproduction_score": 1,
+      "paired_test_units": 3,
+      "reference_submission_sha256": "1de2df1af9d025202eacadca3047854a6c427e5b593a1a94f31640ebcd8ef4dc"
+    },
+    "brainscore-research-vith14": {
+      "version": "0.1",
+      "data_lock_sha256": "2d9d2f37d36b6bacfe364566531d6387e4b5095fb5c4cb996d97fa9b69b23c54",
+      "scorers_passed": 2,
+      "reproduction_score": 1,
+      "paired_test_units": 4,
+      "reference_submission_sha256": "8dfe8ee99f2b37595ca39984120310e3b6cfdcc3b3834597c8a17a36570baaee"
+    }
+  }
+}

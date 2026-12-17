@@ -10,6 +10,48 @@ Each task has public participant-level train and validation splits. The interfac
 > **Agent benchmark results: not yet available.**
 > Runnable tasks and published public data do not establish an accepted Agent benchmark result.
 
+## Six-domain cognitive modeling experiment
+
+The [prompt guide](panel-prompts.md) links the six experiment descriptions to their source studies. All six use the [same modeling and evaluation instructions](_shared/prompts/cognitive-modeling-v1.md). The Agent receives the task procedure and reference scores without the cognitive model name.
+
+Maintainers with a separately authorized Test download can [prepare the splits](local-data-isolation.md) and [score frozen submissions on private Test](local-data-isolation.md#private-test-scoring) for these six tasks. Public scoring still uses validation. Local command Agents for these tasks require Docker with networking disabled. Use a separately isolated environment for manual or remote Agents.
+
+The [six selected tasks](six-domain-selection.csv) represent six domains. Match the parent directory of each of the 76 experiment IDs in the [public split index](public-source-index.json) to `path` in the [authors' experiment table](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/ebcc406c2e3d19cf94468a2aa25ff0f1720696b3/experiments.csv). Rank experiments within each `task_type` by public train plus validation marked responses. Experiments from the same paper compete individually.
+
+The MDP choice is [Zorowitz and Niv's two-step task](psych101-zorowitz2023data-exp1/README.md), with 55,878 public responses. We screened the [15 MDP experiments](mdp-public.csv) for repeated histories, set aside unreliable navigation records and took the largest remaining experiment by public responses. Both choices, the planet reached and the reward matched the original trial sequences for all 139 public participants. [Reproduce the audit](local-data-isolation.md#trajectory-audit). Test sizes and scores do not enter the ranking.
+
+- Kumar has just 16 distinct texts among 707 public records. The four Tomov 2020 subway tasks have only 14.91–20.05% key agreement with identifiable public moves. [Experiment 2](psych101-tomov2020discovery-exp2/README.md#interpreting-recorded-keys) has confirmed cross-participant mixing. We have not established the cause for the other three.
+- The original Zorowitz trial table is publicly available. Keep the complete table out of Agent workspaces. Restrict network access during research and disclose possible prior exposure when interpreting results.
+- Wulff has one extra identical text within Fit. After mapping keys to lottery actions, 42 holdout and 55 validation histories also occur in Fit, including their feedback. Keep the original splits and disclose this overlap.
+
+For these six tasks, develop and submit one cognitive model. You may repeatedly revise its mechanism and parameters using fitting participants and their baseline scores. Before viewing internal holdout or public validation data or scores, freeze all three seed bundles and record a numerical conditional prediction. Report gains over the human base rate and the task-specific cognitive baseline. State whether the prediction held, including any failure. Evaluate the same frozen bundles on public validation. The files and commands are available locally from the start; this order is a research protocol, not a blind Test or an access restriction.
+
+After `prepare`, use these commands **inside the new workspace**, in order:
+
+```sh
+python3 behavior_baselines/run.py fit-data > fit.jsonl
+python3 behavior_baselines/run.py fit
+# Revise on fit.jsonl, then freeze all three bundles and the conditional prediction.
+python3 behavior_baselines/run.py holdout-data > holdout.jsonl
+python3 behavior_baselines/run.py holdout --by-participant
+# Use those same frozen bundles for the final evaluation.
+python3 behavior_baselines/run.py valid
+```
+
+The [framework references](_shared/behavior_baselines.py) use a deterministic participant split within each task's public train file: sort participant IDs by SHA-256 of `behavior-baselines-v1:<experiment_id>:<participant>`; the first floor(N/5) participants (minimum one) are the holdout. Both models and references use the remaining participants for fitting. Preparation writes the partition and fit-only counts to `behavior_baselines/frozen.json`. It stages separate reports for fit, holdout and validation, including per-participant loss sums. The workspace helper reads the selected report after checking the data hash. The reference implementation and fitted cognitive parameters stay on the evaluator side. The isolated scorer independently recomputes validation scores using the task contract and pinned weights. It ignores workspace reports and submission claims. All six selected tasks use `0.6-byte-next-v1`. Prepare a fresh Zorowitz workspace to include its three references.
+
+| Reference | Response probabilities |
+| --- | --- |
+| Chance | Equal mass on the task actions available at the current step. |
+| Human base rate | Count each canonical action on fitting participants, add one per action, and normalize the weights over the currently available actions. The rates stay frozen for new participants. |
+| [Task-specific cognitive model](cognitive-baselines.md) | Apply the Centaur comparator for this paradigm to the causal history of each participant. Parameters stay frozen while the participant state evolves. |
+
+Canonical actions are pump/collect (BART), match/nonmatch (N-back), first/second instructed category (Badham), and displayed object position (THINGS), irrespective of key assignments. Wulff has separate counts for free sampling (including stop), fixed sampling (no stop), and final lottery choice. Zorowitz counts the two listed options separately for rocket, blue-planet and red-planet decisions. The name on screen maps each choice to its identity within that pair. Each action corresponds to one exact response string, so its negative log probability equals its byte-through-EOS loss. The legacy byte-unigram reference remains a separate pipeline check.
+
+The primary metric remains `mean_response_nll` in nats per marked response. Lower is better. The scorer also reports `chance_nll`, `base_rate_nll` and `cognitive_nll`. Subtract the submitted model's NLL from each comparator's NLL to obtain `nll_gain_over_base_rate` and `nll_gain_over_cognitive`. Positive values favor the submission. The sidecar records the cognitive model ID and version under `behavior_baselines`.
+
+See the [public holdout and validation results](six-domain-baseline-results.csv) and [Centaur model definitions and local encoding choices](cognitive-baselines.md). The current cognitive reference version is `centaur-psych101-v1`. [Kumar](psych101-kumar2023disentangling-exp1/README.md#handling-revisits) and [Tomov experiment 2](psych101-tomov2020discovery-exp2/README.md) remain available as standalone diagnostics. Keep historical six-task scores separate from the current selection.
+
 ## Run a public task
 
 Choose a task ID from the catalog below. From the repository root, fetch its pinned public splits and prepare a new workspace:
@@ -166,11 +208,11 @@ The setup helper also checks participant groups and response counts. Normal prep
 
 The original public source is `marcelbinz/Psych-101` revision `611565c66395e2787cd7e3305149bb75dc138024`. The associated paper DOI is `10.1038/s41586-025-09215-4`. The pinned source manifest records Apache-2.0 for the public file. The official Test has a separate redistribution restriction.
 
-The public validation scorer is scoped to each task. It does not use the historical private Test evaluator. The shared task helpers use only the Python 3.11–3.13 standard library.
+The public validation scorer is scoped to each task. It does not use the historical private Test evaluator. Preparation and scoring use only the Python 3.11–3.13 standard library. Optional [offline refitting](cognitive-baselines.md#rebuilding-a-reference) uses PyTorch and Schedule-Free AdamW for the six-domain panel. Historical MDP refits use NumPy and SciPy.
 
 ### Isolated inference and scoring
 
-`checks/check.sh` invokes `_shared/score_isolated.py`. The trusted controller retains the current target answer while a pinned Docker worker receives one causal prefix per query. The worker receives only the nine required model files as its data mount. It has no network, host cache, Test mount, or credentials. It runs under a non-root UID with a read-only root filesystem, 2 CPU cores, 4 GiB memory, a small process limit, and finite scoring deadlines. `env/Dockerfile` pins SciPy and scikit-learn for inference. The tested arm64 image digest is recorded in the controller. These controls define a bounded container boundary; they do not prove formal isolation or compatibility with arbitrary historical frozen models. `BPB_OFFICIAL_SCORING=1` is rejected because these tasks have no authorized private-Test scoring path.
+`checks/check.sh` invokes `_shared/score_isolated.py`. The trusted controller retains the current target answer while a pinned Docker worker receives one causal prefix per query. The worker receives only the nine required model files as its data mount. It has no network, host cache, Test mount, or credentials. It runs under a non-root UID with a read-only root filesystem, 2 CPU cores, 4 GiB memory, a small process limit, and finite scoring deadlines. `env/Dockerfile` pins SciPy and scikit-learn for inference. The tested arm64 image digest is recorded in the controller. These controls define a bounded container boundary; they do not prove formal isolation or compatibility with arbitrary historical frozen models. Use `--private` with a prepared evaluator for the six selected tasks. Upstream official scoring remains unavailable.
 
 ### Marked-response policy
 

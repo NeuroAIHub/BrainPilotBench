@@ -1,0 +1,1 @@
+{"experiment": "frey2017risk/exp1.csv", "fit_ids_sha256": "f1257defef2e36a7df4af8c828372cf1c951949ee048d8800c155058ee19ca45", "id": "Rational", "parameters": {"theta": [[2.0396767197724053, -2.039676719772438], [1.4639781336366031, -1.4639781336365731]]}, "train_sha256": "45498e934fd5856dbfadb541afc405bc1c8cccaf729282823022f38c4b75595e", "version": "centaur-psych101-v1"}

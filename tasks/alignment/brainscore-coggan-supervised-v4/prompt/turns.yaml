@@ -1,0 +1,9 @@
+- send: >-
+    Select one transformer block of vith14_supervised_linhead for the V4 target.
+    The eligible block indices are 0 through 31 in increasing depth.
+    The published mapping uses block 21. Use up to four distinct probes to decide whether to keep it.
+    Run python3 probe.py query LAYER in the workspace to receive development feedback.
+    Higher is better. Each probe uses the same development split (Coggan normalized RSA on five development subjects).
+    Run python3 probe.py select LAYER to lock one of your queried blocks and write selection.json.
+    Your first probe and final choice are evaluated on the held-out target (Coggan normalized RSA on four held-out subjects).
+  then: wait_idle

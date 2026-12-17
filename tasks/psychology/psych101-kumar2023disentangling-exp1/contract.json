@@ -6,6 +6,12 @@
   "source_task_version": "byte-next-20261012-v1",
   "source_public_sha256": "7a370a94084acd6f73f20d6559214683cfadcab8a1f69e369df285ba75ccef01",
   "source_public_bytes": 859179475,
+  "behavior_baselines_version": "behavior-baselines-v1",
+  "grid_lapse": "revisit-mle-v1",
+  "cognitive_baseline": {
+    "id": "NeighborMix",
+    "sha256": "209f3e68d4ab6483a9b9b275952a8a6375d3f6f1e3f2f616507504ad8802283e"
+  },
   "split_seed": "development-split-0",
   "splits": {
     "train": {

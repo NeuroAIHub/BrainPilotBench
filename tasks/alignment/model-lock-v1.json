@@ -1,0 +1,133 @@
+{
+  "panel_sha256": "02efeccf279629557fd2ba5c17f7d3c20bfc7e95c83650b9fa75d62a80a5dfb1",
+  "models": {
+    "distilgpt2": {
+      "submission_id": 1651,
+      "source": "local_model_integrity_record",
+      "repo": "distilbert/distilgpt2",
+      "revision": "2290a62682d06624634c1f46a6ad5be0f47f38aa",
+      "files_sha256": {
+        "model.safetensors": "e1ff18884359fe8beb795a5f414feb85a6ce3d929ad019c0d958c039d2b94a1b"
+      },
+      "git_blob_sha1": {
+        "tokenizer_config.json": "be4d21d94f3b4687e5a54d84bf6ab46ed0f8defd",
+        "config.json": "fed02aafb76b46aa5da200966f9e42262e758023",
+        "merges.txt": "226b0752cac7789c48f0cb3ec53eda48b7be36cc",
+        "tokenizer.json": "4b988bccc9dc5adacd403c00b4704976196548f8",
+        "vocab.json": "1f1d9aaca301414e7f6c9396df506798ff4eb9a6"
+      }
+    },
+    "gpt2": {
+      "submission_id": 2072,
+      "source": "hub_revision_and_lfs_metadata",
+      "repo": "openai-community/gpt2",
+      "revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+      "files_sha256": {
+        "model.safetensors": "248dfc3911869ec493c76e65bf2fcf7f615828b0254c12b473182f0f81d3a707",
+        "pytorch_model.bin": "7c5d3f4b8b76583b422fcb9189ad6c89d5d97a094541ce8932dce3ecabde1421"
+      }
+    },
+    "gpt2-medium": {
+      "submission_id": 2073,
+      "source": "hub_revision_and_lfs_metadata",
+      "repo": "openai-community/gpt2-medium",
+      "revision": "6dcaa7a952f72f9298047fd5137cd6e4f05f41da",
+      "files_sha256": {
+        "model.safetensors": "fc5a354a19255ad494f3d71549390baca1ccf61d1d822b9408971705c687c9cd",
+        "pytorch_model.bin": "98c7b0558df2c732799e509a8157d392251b3a6b06e2c72eefb3a00eb10f8318"
+      }
+    },
+    "gpt-neo-125m": {
+      "submission_id": 2075,
+      "source": "hub_revision_and_lfs_metadata",
+      "repo": "EleutherAI/gpt-neo-125m",
+      "revision": "21def0189f5705e2521767faed922f1f15e7d7db",
+      "files_sha256": {
+        "model.safetensors": "52738cbfb54e25a232598242f60ef19ee193d36090b98fe649b10c02724b3521",
+        "pytorch_model.bin": "9b38c2b2761e95b7bbd736e49a7ba553b8015bd3c0036b749043e1cebee464ed"
+      }
+    },
+    "opt-6.7b": {
+      "submission_id": 2737,
+      "source": "local_fp32_activation_manifest",
+      "repo": "facebook/opt-6.7b",
+      "revision": "a45aa65bbeb77c1558bc99bedc6779195462dab0",
+      "files_sha256": {
+        "config.json": "05bcf525449fe484fd741ec49620e96e74992c13e46d83327165645a38666ce6",
+        "generation_config.json": "d37de99f9835d7a4d0916257f724504d12c4a668f36a50b2d42e09ba4ebd05d5",
+        "merges.txt": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5",
+        "pytorch_model-00001-of-00002.bin": "9fe9acfd39b64d2f51371afac60af02289eea8451c5e28ede2f67fec5505f50c",
+        "pytorch_model-00002-of-00002.bin": "3081528684cb8aa0f3d5b7d2fac2c93c9742a1daa7ec8b8fbcd44459370b2690",
+        "pytorch_model.bin.index.json": "69529954b3c25c4247645d18b61ae7660676d7ef3088cc578b519e10e529977b",
+        "special_tokens_map.json": "0f3cd5f307a2735cfee31ddf33be88655e8be165ee2cdc26ced966f04258adf0",
+        "tokenizer_config.json": "d1e4185b43a0a06421ab7218d5c1a775350bd13024507b34fbed25dcf6c14c6b",
+        "vocab.json": "06b4d46c8e752d410213d9548eb27a54db70fda0319b6271fb8d59dead5e1cab"
+      }
+    },
+    "mistral-7b": {
+      "submission_id": 2710,
+      "source": "local_fp32_activation_manifest",
+      "repo": "mistralai/Mistral-7B-v0.1",
+      "revision": "27d67f1b5f57dc0953326b2601d68371d40ea8da",
+      "files_sha256": {
+        "config.json": "cf25cdf4719f181d1d1d371973285d9afe9afde0d0c6a6fd48de857555ce1e0d",
+        "generation_config.json": "afcf2a1da583dbeb66bb367a759713901e23ce19ed83ed8f5a21b0e877addd5b",
+        "model-00001-of-00002.safetensors": "9742cb4764964155b7a5f35eefad651f590006091ddeb536863d6c5865cca1b9",
+        "model-00002-of-00002.safetensors": "9bcf56354ec0c68b5f8e97b4f3b02d16af899a65b0868d6dba5a51c1b30f01cb",
+        "model.safetensors.index.json": "c94ab46aaf5fcca44720c10bcc498c1b0d9759d47534a396e3512edc451ebd06",
+        "special_tokens_map.json": "6fa06efa2785e450051989a6f8fb4416b10149ded485ddd3f127a40734f5cfd0",
+        "tokenizer.json": "11c08db21487c885d8c792180f0be237f6a261b89a46f128a6a80a3aa4bd1720",
+        "tokenizer.model": "dadfd56d766715c61d2ef780a525ab43b8e6da4de6865bda3d95fdef5e134055",
+        "tokenizer_config.json": "ddb008229511e51607002ffe28925001c4a9ca4177dc4de3a655d085cc610b99"
+      }
+    },
+    "alexnet": {
+      "submission_id": 982,
+      "source": "downloaded_and_hashed",
+      "url": "https://download.pytorch.org/models/alexnet-owt-7be5be79.pth",
+      "sha256": "7be5be791159472b1fbf3c69796f7cb30dca7ad8466c2df70058c37116cdee02",
+      "bytes": 244408911
+    },
+    "resnet50_imagenet_full": {
+      "submission_id": 2240,
+      "source": "downloaded_and_hashed",
+      "url": "https://epfl-neuroailab-scalinglaws.s3.eu-north-1.amazonaws.com/checkpoints/resnet50_imagenet_full/ep100.pt",
+      "sha256": "6c932bac7d27dde6d5fd96afcc701b262a646c16c789c711d24eb07ea7ca7757",
+      "bytes": 102558061,
+      "s3_version_id": "P8r092MIlnpYQqZibKjJjojItNiCWspu"
+    },
+    "grcnn": {
+      "submission_id": 1025,
+      "source": "registered_plugin_checksum",
+      "url": "https://brainscore-storage.s3.amazonaws.com/brainscore-vision/models/grcnn/checkpoint_params_grcnn55.pt",
+      "sha1": "20fb844e72f21aeb257c053adb2b645bc954839e"
+    },
+    "vits14_supervised_linhead": {
+      "submission_id": 2893,
+      "source": "hub_revision_and_lfs_metadata",
+      "repo": "niels-c/vits14_supervised_linhead",
+      "revision": "b52addf412e8b3a06fb92ed7658eb44d5abaf7de",
+      "files_sha256": {
+        "vits14_supervised_linhead.safetensors": "1e088ee56b0dc5085facfc5d06a18788df8f8520e6c9725e7ed3e12d626f5e62"
+      }
+    },
+    "vith14_supervised_linhead": {
+      "submission_id": 2888,
+      "source": "local_fp32_activation_manifest",
+      "repo": "niels-c/vith14_supervised_linhead",
+      "revision": "9d078922698359ec7d641cfd96e44d76f9da87e3",
+      "files_sha256": {
+        "vith14_supervised_linhead.safetensors": "022db189fa5a70fa8bfe26ddac856f71f116d537cf99d4f063cf19e30a5ec0f0"
+      }
+    },
+    "ijepa_vith14_linhead": {
+      "submission_id": 2873,
+      "source": "local_fp32_activation_manifest",
+      "repo": "niels-c/ijepa_vith14_linhead",
+      "revision": "f68fdde2d6ff7342a804f5587fbbbaf89e82429e",
+      "files_sha256": {
+        "ijepa_vith14_linhead.safetensors": "f293744ed04576ab3179048487f722d87d74c482859aeb872e2758f096e30433"
+      }
+    }
+  }
+}

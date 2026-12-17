@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-02",
+  "input": "Fingerprint-checked owner FP32 export. All 32 development and held-out layers were scored per listed task.",
+  "verification": [
+    "For tasks with split reference files the official layer agrees on both splits within 1e-5. New V2/V4 tables check the full nine-subject result against the website within 0.0005 and pin all 64 split scores by digest.",
+    "Manual adapter, client query and select, resume, submit verify and local CLI score produced the frozen reference result.",
+    "Standard reference/NOP gate and owner baselines executed."
+  ],
+  "agent_benchmark_results": "not_available",
+  "docker_verification": "Mount construction tested with an injected executor; no local Docker daemon run.",
+  "tasks": {
+    "brainscore-coggan-ijepa-it": {
+      "version": "0.1",
+      "score_table_sha256": "2c344bb9c1ece2ad309448bd0161503d7e264d8acd4c6dc971de5648400161ab"
+    },
+    "brainscore-coggan-ijepa-v1": {
+      "version": "0.1",
+      "score_table_sha256": "4403a02bdc5f0d1915273f0c893dece67cfe9a1e75dcdddc9686af7d22853230"
+    },
+    "brainscore-coggan-ijepa-v2": {
+      "version": "0.1",
+      "score_table_sha256": "d094b3507b1226d922fbb25131840d30c11099a767a21e2b1ebf0ad548f39ff2"
+    },
+    "brainscore-coggan-ijepa-v4": {
+      "version": "0.1",
+      "score_table_sha256": "dad13b70bc099c043c97f0c0d2680b165a30ccb4b500660e62df5aa54cba06ca"
+    },
+    "brainscore-coggan-supervised-it": {
+      "version": "0.1",
+      "score_table_sha256": "3298afd06dcc2aae14e521cde10caf8684f1f371c7b162ce6a3c2d2770d05913"
+    },
+    "brainscore-coggan-supervised-v1": {
+      "version": "0.1",
+      "score_table_sha256": "3be551f94c271a902d0c1739486cb25139b1e40b36d36582dec49aa35440485f"
+    },
+    "brainscore-coggan-supervised-v2": {
+      "version": "0.1",
+      "score_table_sha256": "322089215dab63fa749bd2f15cc8d12cf91454e3abe54f253fa5029fb7c93f80"
+    },
+    "brainscore-coggan-supervised-v4": {
+      "version": "0.1",
+      "score_table_sha256": "b3b25702d2620ef114a8f28cb5210e19724c38494adebb4393a06b10956b42ba"
+    },
+    "brainscore-pereira-mistral": {
+      "version": "0.1",
+      "score_table_sha256": "609659d47c91cb016cd789085782fee21a7508c4a8139985dde566e673e826e6"
+    },
+    "brainscore-pereira-opt": {
+      "version": "0.1",
+      "score_table_sha256": "1d690ba7153afd007a230d93b284dcbb7ac6883eb80de411fbb3f08b736037bf"
+    }
+  }
+}

@@ -2,11 +2,22 @@
 
 [Task collection](../../../README.md#task-suite) · [Psychology tasks](../README.md) · [Data lock](data.lock)
 
-Participants select unrevealed locations on a 7×7 grid and try to reveal ones while avoiding zeros. The agent predicts participants' recorded responses from the information available before each response.
+Participants are instructed to select unrevealed locations on a 7×7 grid and find ones while avoiding zeros; some recorded choices revisit revealed cells. The agent predicts participants' recorded responses from the information available before each response.
 
 > [!NOTE]
 > **Agent benchmark results: not yet available.**
 > A task-level reference pipeline is not an accepted Agent result or an official Test score.
+
+## Standalone diagnostic
+
+The six-domain panel now uses [Zorowitz](../psych101-zorowitz2023data-exp1/README.md) for MDP. The 707 public records contain just 16 distinct complete histories. All 113 holdout and 142 validation histories also occur in Fit, despite disjoint participant IDs. Scores here measure prediction on repeated histories.
+
+The frozen **NeighborMix** comparator adapts the [Kumar et al. neighborhood heuristic](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1011316). It mixes uniform choices over unrevealed orthogonal neighbors of known ones, all unrevealed cells and all 49 cells. If the first set is empty, it falls back to the second.
+
+| Split | Chance NLL | Frequency NLL | NeighborMix NLL |
+| --- | ---: | ---: | ---: |
+| Holdout | 3.656210 | 3.567032 | 2.698605 |
+| Public validation | 3.651975 | 3.563460 | 2.749978 |
 
 ## Task at a glance
 
@@ -42,9 +53,17 @@ Each seed bundle must declare its parameter count and saved numeric state. The l
 
 Submit `report.md` and three `submission/seed-N/` bundles, each with `model.py`, `config.json`, and `weights.json`. `Model.predict_next(prefix, response_prefix_bytes)` returns a normalized 257-element list for 256 raw UTF-8 bytes plus EOS 256. The controller sends one causal query at a time; current target bytes and future feedback remain outside the Docker worker. The per-response loss includes the EOS probability and is averaged over only `<<...>>` marked source responses. No class set, numeric grid, rounding rule or output mapping is learned from public valid or Test.
 
-This is public development validation; valid may have informed Agent research, and historical Test scores are not replayed. Numeric/text answers are scored in their exact source spelling, including decimal precision.
+Use fitting participants and fitting-group baseline scores to develop and revise one cognitive model. Freeze the three seed bundles and record a numerical behavioral prediction before viewing internal holdout data or scores. Compare the frozen model with chance, the human action base rate and the **NeighborMix** cognitive baseline on the holdout. Report any failed prediction and use the same bundles for public validation. See the [six-domain protocol and commands](../README.md#six-domain-cognitive-modeling-experiment).
 
 The task refuses `BPB_OFFICIAL_SCORING=1`. A task-scoped controller stages exactly nine frozen files and uses a pinned, network-disabled Docker worker with no current targets or private data mounted. See `../README.md` for the standalone inference image build and immutable-ID scoring command. A deterministic train-only byte-unigram pipeline reference is available at `reference/run_reference.sh`; it has not been fitted for this experiment in this integration.
+
+## Handling revisits
+
+Starting with task version `0.7-byte-next-v1`, both chance and human frequency use `revisit-mle-v1`. At a given step, the base policy assigns probability only to unrevealed cells. Chance is uniform there. Frequency uses fitting-group coordinate counts plus one per cell, normalized on that set. Each policy mixes in a uniform draw over all 49 cells. For base probability `p`, the scored probability is `(1 − ε) p + ε/49`.
+
+With `r` cells already revealed, the revisit probability under either mixture is `ε r/49`. The evaluator maximizes the Bernoulli likelihood of the fitting participants' revisit indicators conditional on their pre-choice boards, with one shared ε in [0, 1]. The fitting group has 7,817 revisits among 204,266 decisions (3.827%). The fitted mixture weight is 0.144577963. A uniform draw can also select an unrevealed cell, so these two quantities differ. The weight is a model parameter and does not establish what motivated a participant's choice.
+
+The frozen rate and fitting counts are stored under `grid_lapse` in `behavior_baselines/frozen.json`. Report the full-sample NLL, revisit count and the separate unrevealed-only NLL. For that diagnostic, average the same losses on the subset without conditioning the probabilities again. Earlier contracts without a lapse component retain their original zero mass on revisits.
 
 ## Source and provenance
 

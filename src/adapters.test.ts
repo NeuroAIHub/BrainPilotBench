@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrainPilotAdapter, CommandAdapter, ManualAdapter, detectBrainPilotBaseUrl } from "./adapters.js";
@@ -147,4 +148,33 @@ test("Docker command adapter refuses to mount a reused non-empty workspace", asy
       /new empty workspace/,
     );
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("Brain-Score Docker runs mount only the assigned query socket", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bpb-layer-socket-"));
+  const socket = join(root, "brain-score.sock");
+  const previous = process.env.BPB_BRAINSCORE_SOCKET;
+  const server = createServer();
+  const t = task(root);
+  t.meta.category = "brainscore-layer-selection";
+  const adapter = (name: string) => new CommandAdapter({
+    command: "agent", workspaceDir: join(root, name), isolation: { mode: "docker", image: "agent:1" },
+    dockerExecutor: async options => {
+      assert.deepEqual(options.readonlyInputs, [join(root, name, ".bpb"), realpathSync(socket)]);
+      return { code: 0, timedOut: false };
+    },
+  });
+  try {
+    process.env.BPB_BRAINSCORE_SOCKET = socket;
+    writeFileSync(socket, "invalid endpoint");
+    await assert.rejects(adapter("invalid").run(t), /listening brain-score.sock/);
+    rmSync(socket);
+    await new Promise<void>((done, reject) => server.once("error", reject).listen(socket, done));
+    await adapter("valid").run(t);
+  } finally {
+    if (previous === undefined) delete process.env.BPB_BRAINSCORE_SOCKET;
+    else process.env.BPB_BRAINSCORE_SOCKET = previous;
+    if (server.listening) await new Promise<void>(done => server.close(() => done()));
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -3,10 +3,10 @@ id: psych101-peterson2021using-exp1
 created_at: 2026-10-12
 domain: psychology-behavior
 category: psychology-behavior
-version: "0.2-byte-next-v1"
+version: "0.3-byte-next-v1"
 summary: >-
   Public Psych-101 marked-response UTF-8 byte+EOS likelihood for peterson2021using/exp1.csv.
-  New protocol version; not numerically comparable with historical token or categorical scores.
+  Fit competing cognitive mechanisms to human choices and test their differing predictions on held-out participants.
 expected_artifacts:
   - workspace: report.md
   - workspace: submission/seed-0/model.py

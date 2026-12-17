@@ -1,0 +1,16 @@
+task_id,fit_rows,fit_responses,holdout_rows,holdout_responses,valid_rows,valid_responses,public_responses,participant_extra,text_extra,raw_extra,pattern_extra,fit_comparable_steps,fit_key_matches_move,fit_numeric_codes,holdout_comparable_steps,holdout_key_matches_move,holdout_numeric_codes,valid_comparable_steps,valid_key_matches_move,valid_numeric_codes,canonical_text_extra,actions_extra,route_extra,moves_extra,trials_extra
+psych101-kumar2023disentangling-exp1,452,204266,113,52105,142,65367,321738,0,691,691,691,,,,,,,,,,,,,,
+psych101-tomov2020discovery-exp2,140,49578,35,13361,44,16043,78982,0,0,0,0,36661,7373,137,10042,2047,125,11969,2343,37,0,0,0,0,
+psych101-tomov2020discovery-exp5,221,47980,55,12243,70,16187,76410,0,0,0,0,32277,5297,208,8236,1352,67,10906,1790,63,0,0,0,0,
+psych101-zorowitz2023data-exp1,89,35778,22,8844,28,11256,55878,0,0,0,0,,,,,,,,,,0,0,,,0
+psych101-tomov2020discovery-exp7,100,33968,25,8581,32,11101,53650,0,0,0,0,22615,3929,139,5783,992,51,7468,1206,424,0,0,0,0,
+psych101-kool2016when-exp2,120,29085,30,7271,38,9235,45591,0,0,0,0,,,,,,,,,,,,,,
+psych101-tomov2021multitask-exp1,125,25250,31,6262,40,8080,39592,0,0,0,0,,,,,,,,,,,,,,
+psych101-tomov2021multitask-exp3,118,23836,29,5858,37,7474,37168,0,0,0,0,,,,,,,,,,,,,,
+psych101-kool2017cost-exp2,56,22072,14,5538,18,7076,34686,0,0,0,0,,,,,,,,,,,,,,
+psych101-kool2016when-exp1,115,13808,28,3424,36,4218,21450,0,0,0,0,,,,,,,,,,,,,,
+psych101-ludwig2023human-exp0,38,13590,9,3240,12,4320,21150,0,0,0,0,,,,,,,,,,,,,,
+psych101-tomov2020discovery-exp4,43,12208,10,2810,14,3863,18881,0,0,0,0,8585,1246,291,1971,308,5,2690,421,5,0,0,0,0,
+psych101-kool2017cost-exp1,60,11680,14,2740,19,3755,18175,0,0,0,0,,,,,,,,,,,,,,
+psych101-ludwig2023human-exp1,12,4320,3,1080,4,1440,6840,0,0,0,0,,,,,,,,,,,,,,
+psych101-ludwig2023human-exp2,12,4292,2,720,4,1440,6452,0,0,0,0,,,,,,,,,,,,,,

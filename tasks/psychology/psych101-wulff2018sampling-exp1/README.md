@@ -19,6 +19,10 @@ Participants sample two lotteries to learn their outcomes and probabilities befo
 | Prediction protocol | `byte_next_v1`: next UTF-8 byte or EOS for marked responses |
 | Public metric | `mean_response_nll` ↓, nats per response · public validation only |
 
+## Overlap between public splits
+
+One Fit transcript occurs twice verbatim. After replacing randomized keys with lottery 1, lottery 2 and stop, 42 of 630 holdout histories and 55 of 789 validation histories match Fit, including the feedback. These cover 575 of 169,123 holdout responses and 1,879 of 190,570 validation responses. Short histories can coincide independently. Keep the published split intact and distinguish these overlaps from a match of actions alone.
+
 ## Run this task
 
 For this task, `data.lock` pins public `train.jsonl` and `valid.jsonl` at one immutable Hugging Face commit. It records the size and SHA-256 of each file.
@@ -42,7 +46,7 @@ Each seed bundle must declare its parameter count and saved numeric state. The l
 
 Submit `report.md` and three `submission/seed-N/` bundles, each with `model.py`, `config.json`, and `weights.json`. `Model.predict_next(prefix, response_prefix_bytes)` returns a normalized 257-element list for 256 raw UTF-8 bytes plus EOS 256. The controller sends one causal query at a time; current target bytes and future feedback remain outside the Docker worker. The per-response loss includes the EOS probability and is averaged over only `<<...>>` marked source responses. No class set, numeric grid, rounding rule or output mapping is learned from public valid or Test.
 
-This is public development validation; valid may have informed Agent research, and historical Test scores are not replayed. Numeric/text answers are scored in their exact source spelling, including decimal precision.
+Use fitting participants and fitting-group baseline scores to develop and revise one cognitive model. Freeze the three seed bundles and record a numerical behavioral prediction before viewing internal holdout data or scores. Compare the frozen model with chance, the human action base rate and the **RescorlaWagner** cognitive baseline on the holdout. Report any failed prediction and use the same bundles for public validation. See the [six-domain protocol and commands](../README.md#six-domain-cognitive-modeling-experiment).
 
 The task refuses `BPB_OFFICIAL_SCORING=1`. A task-scoped controller stages exactly nine frozen files and uses a pinned, network-disabled Docker worker with no current targets or private data mounted. See `../README.md` for the standalone inference image build and immutable-ID scoring command. A deterministic train-only byte-unigram pipeline reference is available at `reference/run_reference.sh`; it has not been fitted for this experiment in this integration.
 
@@ -52,4 +56,4 @@ Source experiment: `wulff2018sampling/exp1.csv`; published public package `publi
 
 The original public source is `marcelbinz/Psych-101` at revision `611565c66395e2787cd7e3305149bb75dc138024`.
 Its `prompts_training.jsonl` has SHA-256 `7a370a94084acd6f73f20d6559214683cfadcab8a1f69e369df285ba75ccef01`.
-The current `data.lock` fetches only the public train and valid splits for this task.
+Public fetch provides train and valid. The private entry in `data.lock` binds an owner-supplied Test file for [separate scoring of frozen submissions](../local-data-isolation.md#private-test-scoring).

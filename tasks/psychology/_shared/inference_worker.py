@@ -16,7 +16,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, choices=(0, 1, 2), required=True)
     args = parser.parse_args()
-    folder = Path("/artifact") / f"seed-{args.seed}"
+    run(Path("/artifact"), args.seed)
+
+
+def run(artifact, seed):
+    folder = artifact / f"seed-{seed}"
     config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
     weights = json.loads((folder / "weights.json").read_text(encoding="utf-8"))
     spec = importlib.util.spec_from_file_location("candidate_model", folder / "model.py")
@@ -27,9 +31,11 @@ def main() -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         spec.loader.exec_module(module)
     model = None
+    prefix = ""
     for line in sys.stdin:
         request = json.loads(line)
         if request.get("op") == "new_participant":
+            prefix = ""
             with contextlib.redirect_stdout(io.StringIO()):
                 model = module.Model(config, weights)
             sys.stdout.write('{"ready":true}\n')
@@ -38,7 +44,7 @@ def main() -> None:
         operation = request.get("op")
         if operation not in ("predict", "predict_byte") or model is None:
             raise ValueError("Invalid worker protocol")
-        prefix = request.get("prefix")
+        prefix = prefix + request["append"] if operation == "predict_byte" else request.get("prefix")
         if type(prefix) is not str or not prefix.endswith("<<"):
             raise ValueError("Invalid causal prefix")
         if operation == "predict_byte":

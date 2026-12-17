@@ -1,0 +1,296 @@
+{
+  "version": "1",
+  "date": "2026-12-03",
+  "upstream": {
+    "language": "cc9f623151b5e64be1919c8a8a8b08edc317b784",
+    "vision": "e78c17eef7de038f955a6645b70aea03875133d3"
+  },
+  "distilgpt2_futrell_release_revision": "87058fe979640b01cf144299b84fb828300ea837",
+  "modalities": {
+    "language": {
+      "benchmarks": [
+        {
+          "id": "Pereira2018.243sentences-ridge",
+          "version": 1,
+          "weight": "1/12"
+        },
+        {
+          "id": "Pereira2018.384sentences-ridge",
+          "version": 1,
+          "weight": "1/12"
+        },
+        {
+          "id": "Blank2014-ridge",
+          "version": 1,
+          "weight": "1/6"
+        },
+        {
+          "id": "Fedorenko2016-ridge",
+          "version": 3,
+          "weight": "1/6"
+        },
+        {
+          "id": "Futrell2018-pearsonr",
+          "version": 1,
+          "weight": "1/2"
+        }
+      ],
+      "models": [
+        {
+          "model": "distilgpt2",
+          "submission_id": 1651,
+          "url": "https://www.brain-score.org/model/language/1651",
+          "html_sha256": "755fc9a0066ef7f8ee7824d2581d51c954affad8b1bdc4b4a3cbcbeb2840fc1a",
+          "displayed_leaves": {
+            "Pereira2018.243sentences-ridge": ".821",
+            "Pereira2018.384sentences-ridge": ".583",
+            "Blank2014-ridge": ".176",
+            "Fedorenko2016-ridge": ".476",
+            "Futrell2018-pearsonr": ".361"
+          },
+          "weighted_display_approx": 0.40616667
+        },
+        {
+          "model": "gpt2",
+          "submission_id": 2072,
+          "url": "https://www.brain-score.org/model/language/2072",
+          "html_sha256": "ca66bdb8f7d28804ce86cdc576b64f2be74b8c484777efaab6e3c0bffe410ebd",
+          "displayed_leaves": {
+            "Pereira2018.243sentences-ridge": ".835",
+            "Pereira2018.384sentences-ridge": ".656",
+            "Blank2014-ridge": ".121",
+            "Fedorenko2016-ridge": ".413",
+            "Futrell2018-pearsonr": ".367"
+          },
+          "weighted_display_approx": 0.39675
+        },
+        {
+          "model": "gpt2-medium",
+          "submission_id": 2073,
+          "url": "https://www.brain-score.org/model/language/2073",
+          "html_sha256": "3647e6312977d9d30bdb28061553930160b3ab654d6d8c5f44a7d53f79faff0a",
+          "displayed_leaves": {
+            "Pereira2018.243sentences-ridge": ".655",
+            "Pereira2018.384sentences-ridge": ".572",
+            "Blank2014-ridge": ".025",
+            "Fedorenko2016-ridge": ".410",
+            "Futrell2018-pearsonr": ".350"
+          },
+          "weighted_display_approx": 0.34975
+        },
+        {
+          "model": "gpt-neo-125m",
+          "submission_id": 2075,
+          "url": "https://www.brain-score.org/model/language/2075",
+          "html_sha256": "5ebdac31fa1f97ff14aa2733ad427c680fec408ccb74be0a6ea370c7ae78b162",
+          "displayed_leaves": {
+            "Pereira2018.243sentences-ridge": ".504",
+            "Pereira2018.384sentences-ridge": ".542",
+            "Blank2014-ridge": ".000",
+            "Fedorenko2016-ridge": ".316",
+            "Futrell2018-pearsonr": ".358"
+          },
+          "weighted_display_approx": 0.31883333
+        },
+        {
+          "model": "opt-6.7b",
+          "submission_id": 2737,
+          "url": "https://www.brain-score.org/model/language/2737",
+          "html_sha256": "5e10fbeb86625715c6d2d7bdbd820ca3194f9f604cdbdbc8e9cb622bf8240695",
+          "displayed_leaves": {
+            "Pereira2018.243sentences-ridge": ".870",
+            "Pereira2018.384sentences-ridge": ".631",
+            "Blank2014-ridge": ".054",
+            "Fedorenko2016-ridge": ".624",
+            "Futrell2018-pearsonr": ".366"
+          },
+          "weighted_display_approx": 0.42108333
+        },
+        {
+          "model": "mistral-7b",
+          "submission_id": 2710,
+          "url": "https://www.brain-score.org/model/language/2710",
+          "html_sha256": "186ede91089f0096b9aef95e009b64d5c112993a9303c1ee37d6d89d2c15e29b",
+          "displayed_leaves": {
+            "Pereira2018.243sentences-ridge": "1.0",
+            "Pereira2018.384sentences-ridge": ".756",
+            "Blank2014-ridge": ".259",
+            "Fedorenko2016-ridge": ".770",
+            "Futrell2018-pearsonr": ".376"
+          },
+          "weighted_display_approx": 0.50583333
+        }
+      ]
+    },
+    "vision": {
+      "benchmarks": [
+        {
+          "id": "tong.Coggan2024_fMRI.V1-rdm",
+          "version": 1,
+          "weight": "1/12"
+        },
+        {
+          "id": "tong.Coggan2024_fMRI.IT-rdm",
+          "version": 1,
+          "weight": "1/12"
+        },
+        {
+          "id": "Li2026.V2-ridgecv",
+          "version": 1,
+          "weight": "1/18"
+        },
+        {
+          "id": "Li2026.V4-ridgecv",
+          "version": 1,
+          "weight": "1/18"
+        },
+        {
+          "id": "Li2026.IT-ridgecv",
+          "version": 1,
+          "weight": "1/18"
+        },
+        {
+          "id": "Bracci2019.anteriorVTC-rdm",
+          "version": 1,
+          "weight": "1/6"
+        },
+        {
+          "id": "Geirhos2021edge-error_consistency",
+          "version": 1,
+          "weight": "1/12"
+        },
+        {
+          "id": "Geirhos2021silhouette-error_consistency",
+          "version": 1,
+          "weight": "1/12"
+        },
+        {
+          "id": "Baker2022inverted-accuracy_delta",
+          "version": 1,
+          "weight": "1/6"
+        },
+        {
+          "id": "BMD2024.dotted_1Behavioral-accuracy_distance",
+          "version": 1,
+          "weight": "1/6"
+        }
+      ],
+      "models": [
+        {
+          "model": "alexnet",
+          "submission_id": 982,
+          "url": "https://www.brain-score.org/model/vision/982",
+          "html_sha256": "080baa1235a95faef4dc250b8af7387702b82209af8c81b98a46d2d2b0d6cced",
+          "displayed_leaves": {
+            "tong.Coggan2024_fMRI.V1-rdm": ".018",
+            "tong.Coggan2024_fMRI.IT-rdm": ".449",
+            "Li2026.V2-ridgecv": ".276",
+            "Li2026.V4-ridgecv": ".158",
+            "Li2026.IT-ridgecv": ".245",
+            "Bracci2019.anteriorVTC-rdm": ".255",
+            "Geirhos2021edge-error_consistency": ".069",
+            "Geirhos2021silhouette-error_consistency": ".203",
+            "Baker2022inverted-accuracy_delta": ".000",
+            "BMD2024.dotted_1Behavioral-accuracy_distance": ".187"
+          },
+          "weighted_display_approx": 0.17297222
+        },
+        {
+          "model": "resnet50_imagenet_full",
+          "submission_id": 2240,
+          "url": "https://www.brain-score.org/model/vision/2240",
+          "html_sha256": "d14aa43a209b1dd41cb80f8c78a8b4662773c5ef8379f585d9a70b4318fcb1f5",
+          "displayed_leaves": {
+            "tong.Coggan2024_fMRI.V1-rdm": ".047",
+            "tong.Coggan2024_fMRI.IT-rdm": ".380",
+            "Li2026.V2-ridgecv": ".239",
+            "Li2026.V4-ridgecv": ".125",
+            "Li2026.IT-ridgecv": ".251",
+            "Bracci2019.anteriorVTC-rdm": ".317",
+            "Geirhos2021edge-error_consistency": ".084",
+            "Geirhos2021silhouette-error_consistency": ".646",
+            "Baker2022inverted-accuracy_delta": ".000",
+            "BMD2024.dotted_1Behavioral-accuracy_distance": ".229"
+          },
+          "weighted_display_approx": 0.22158333
+        },
+        {
+          "model": "grcnn",
+          "submission_id": 1025,
+          "url": "https://www.brain-score.org/model/vision/1025",
+          "html_sha256": "31f3eefbcb6b73c5af22e90d059929ac560811e0770458b5aad159030ee9983c",
+          "displayed_leaves": {
+            "tong.Coggan2024_fMRI.V1-rdm": ".044",
+            "tong.Coggan2024_fMRI.IT-rdm": ".655",
+            "Li2026.V2-ridgecv": ".265",
+            "Li2026.V4-ridgecv": ".132",
+            "Li2026.IT-ridgecv": ".198",
+            "Bracci2019.anteriorVTC-rdm": ".273",
+            "Geirhos2021edge-error_consistency": ".075",
+            "Geirhos2021silhouette-error_consistency": ".482",
+            "Baker2022inverted-accuracy_delta": ".698",
+            "BMD2024.dotted_1Behavioral-accuracy_distance": ".135"
+          },
+          "weighted_display_approx": 0.32205556
+        },
+        {
+          "model": "vits14_supervised_linhead",
+          "submission_id": 2893,
+          "url": "https://www.brain-score.org/model/vision/2893",
+          "html_sha256": "a6b4f031195ec6103e884d636c9adcfb89271bcb88a97b6c91eb3537bc66f802",
+          "displayed_leaves": {
+            "tong.Coggan2024_fMRI.V1-rdm": ".161",
+            "tong.Coggan2024_fMRI.IT-rdm": ".090",
+            "Li2026.V2-ridgecv": ".213",
+            "Li2026.V4-ridgecv": ".034",
+            "Li2026.IT-ridgecv": ".043",
+            "Bracci2019.anteriorVTC-rdm": ".122",
+            "Geirhos2021edge-error_consistency": ".122",
+            "Geirhos2021silhouette-error_consistency": ".510",
+            "Baker2022inverted-accuracy_delta": ".000",
+            "BMD2024.dotted_1Behavioral-accuracy_distance": ".094"
+          },
+          "weighted_display_approx": 0.12569444
+        },
+        {
+          "model": "vith14_supervised_linhead",
+          "submission_id": 2888,
+          "url": "https://www.brain-score.org/model/vision/2888",
+          "html_sha256": "c0bf34419402c9d09016dc059727bcf8558e67022ea941367a9ff3269b941a4d",
+          "displayed_leaves": {
+            "tong.Coggan2024_fMRI.V1-rdm": ".021",
+            "tong.Coggan2024_fMRI.IT-rdm": ".562",
+            "Li2026.V2-ridgecv": ".267",
+            "Li2026.V4-ridgecv": ".132",
+            "Li2026.IT-ridgecv": ".104",
+            "Bracci2019.anteriorVTC-rdm": ".214",
+            "Geirhos2021edge-error_consistency": ".052",
+            "Geirhos2021silhouette-error_consistency": ".447",
+            "Baker2022inverted-accuracy_delta": ".000",
+            "BMD2024.dotted_1Behavioral-accuracy_distance": ".083"
+          },
+          "weighted_display_approx": 0.16761111
+        },
+        {
+          "model": "ijepa_vith14_linhead",
+          "submission_id": 2873,
+          "url": "https://www.brain-score.org/model/vision/2873",
+          "html_sha256": "a3f4e4b666deac6d1933df4c34782a7bf849935e7ba503e06b62f6ec7d321ae2",
+          "displayed_leaves": {
+            "tong.Coggan2024_fMRI.V1-rdm": ".049",
+            "tong.Coggan2024_fMRI.IT-rdm": ".318",
+            "Li2026.V2-ridgecv": ".315",
+            "Li2026.V4-ridgecv": ".169",
+            "Li2026.IT-ridgecv": ".215",
+            "Bracci2019.anteriorVTC-rdm": ".225",
+            "Geirhos2021edge-error_consistency": ".084",
+            "Geirhos2021silhouette-error_consistency": ".123",
+            "Baker2022inverted-accuracy_delta": ".367",
+            "BMD2024.dotted_1Behavioral-accuracy_distance": ".125"
+          },
+          "weighted_display_approx": 0.20616667
+        }
+      ]
+    }
+  }
+}
