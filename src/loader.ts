@@ -1,7 +1,7 @@
 /**
  * loader.ts — Load a Task instance from a `tasks/<id>/` directory.
  */
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, lstatSync } from "node:fs";
 import { join, basename } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { type Task, type TaskMeta, type TaskTurn, type Rubric, type ScorerSpec, type TaskGate, DEFAULT_RUBRIC, DEFAULT_SCORERS, validateTask } from "./task.js";
@@ -9,6 +9,24 @@ import { parseDataManifest } from "./data/manifest.js";
 
 function readYaml(path: string): any {
   return parseYaml(readFileSync(path, "utf8"));
+}
+
+/** Expand one optional, category-local Markdown template before any adapter sees the turn. */
+function renderTurn(dir: string, send: string, template?: string): string {
+  if (template === undefined) return send;
+  if (typeof template !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(template) ||
+      typeof send !== "string" || !send.trim()) {
+    throw new Error(`${dir}: expected a template name and nonempty turn text`);
+  }
+  const shared = join(dir, "..", "_shared");
+  const folder = join(shared, "prompts");
+  const path = join(folder, `${template}.md`);
+  if (!lstatSync(shared).isDirectory() || !lstatSync(folder).isDirectory() || !lstatSync(path).isFile()) {
+    throw new Error(`${dir}: prompt template must be a regular file under _shared/prompts`);
+  }
+  const parts = readFileSync(path, "utf8").trim().split("{{task}}");
+  if (parts.length !== 2) throw new Error(`${path}: expected exactly one {{task}} placeholder`);
+  return parts.join(send.trim());
 }
 
 /** Load + validate a single task directory. */
@@ -34,7 +52,7 @@ export function loadTask(dir: string): Task {
 
   const turnsRaw = readYaml(join(dir, "prompt", "turns.yaml")) ?? [];
   const turns: TaskTurn[] = (Array.isArray(turnsRaw) ? turnsRaw : turnsRaw.turns ?? []).map((t: any) =>
-    typeof t === "string" ? { send: t } : { send: t.send, then: t.then ?? "wait_idle" });
+    typeof t === "string" ? { send: t } : { send: renderTurn(dir, t.send, t.template), then: t.then ?? "wait_idle" });
 
   const askUserPath = join(dir, "prompt", "ask_user.yaml");
   const askUser: Record<string, string> = existsSync(askUserPath) ? (readYaml(askUserPath) ?? {}) : {};

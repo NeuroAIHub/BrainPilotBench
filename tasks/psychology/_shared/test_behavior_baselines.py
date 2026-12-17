@@ -255,14 +255,15 @@ class Baselines(unittest.TestCase):
                     "You see a big black square. You press <<E>>. The correct category is E.\n"
                     "You see a big black square. You press <<K>>.")
             train = [(p, text) for p in "abcde"]
-            spec = {"task_id": "toy", "experiment_id": exp, "behavior_baselines_version": b.VERSION,
+            task_id = "psych101-badham2017deficits-exp1"
+            spec = {"task_id": task_id, "experiment_id": exp, "behavior_baselines_version": b.VERSION,
                     "response_space_profile": "byte_next_v1", "scoring_timeout_min": 10,
                     "splits": {"train": self.write_split(data, "train", exp, train),
                                "valid": self.write_split(data, "valid", exp, [("new", text)])}}
             profile = c.provenance(spec, b.partition(exp, "abcde")["fit"])
             model = json.dumps(dict(profile, parameters={"beta": 1})).encode()
             (root / "cognitive").mkdir()
-            (root / "cognitive/toy.json").write_bytes(model)
+            (root / "cognitive" / f"{task_id}.json").write_bytes(model)
             spec["cognitive_baseline"] = {"id": "GCM1", "sha256": hashlib.sha256(model).hexdigest()}
             (data / "spec.json").write_text(json.dumps(spec))
             expected = (math.log(2) + math.log(1 + math.e)) / 2
@@ -272,6 +273,12 @@ class Baselines(unittest.TestCase):
                 report = json.loads(subprocess.check_output([sys.executable, helper / "run.py", "valid"]))
                 self.assertAlmostEqual(report["cognitive_nll"], expected)
                 self.assertNotIn("by_participant", report)
+                for phase in ("fit", "holdout", "valid"):
+                    visible = json.loads((helper / f"{phase}.json").read_text())
+                    trusted = b.evaluate(data, spec, b.fit(data, spec), phase, by_participant=True)
+                    self.assertEqual(trusted.pop("cognitive_model"), "GCM1")
+                    trusted.pop("cognitive_version")
+                    self.assertEqual(visible, trusted)
                 self.assertFalse((helper / "cognitive").exists())
                 (helper / "valid.json").write_text('{"cognitive_nll": 0}')
                 for infinite in (False, True):
@@ -287,7 +294,7 @@ class Baselines(unittest.TestCase):
                         self.assertNotIn("nll_gain_over_cognitive", flat)
                     else:
                         self.assertAlmostEqual(flat["nll_gain_over_cognitive"], expected - 1.5)
-                (root / "cognitive/toy.json").write_bytes(b"{}")
+                (root / "cognitive" / f"{task_id}.json").write_bytes(b"{}")
                 with self.assertRaisesRegex(ValueError, "weights"):
                     b.evaluate(data, spec, b.fit(data, spec), "valid")
 

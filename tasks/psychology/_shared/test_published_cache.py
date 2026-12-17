@@ -69,6 +69,22 @@ class PublishedSplitCacheTests(unittest.TestCase):
         self.assertFalse(any("private" in str(p).lower() or "test" in p.name.lower()
                              for p in self.output.rglob("*")))
 
+    def test_panel_workspace_omits_the_reference_identity_and_rejects_stale_specs(self):
+        self.cache_split("train")
+        self.cache_split("valid")
+        self.spec.update(task_id="psych101-enkavi2019adaptivenback-exp1",
+                         cognitive_baseline={"id": "example", "sha256": "a" * 64})
+        self.contract.write_text(json.dumps(self.spec))
+        prepare_public.prepare(self.contract, self.output, self.source, None, agent_workspace=True)
+        staged = self.output / "spec.json"
+        self.assertEqual(json.loads(staged.read_text()),
+                         {k: v for k, v in self.spec.items() if k != "cognitive_baseline"})
+        self.assertEqual(json.loads(self.contract.read_text()), self.spec)
+        prepare_public.prepare(self.contract, self.output, self.source, None, agent_workspace=True)
+        staged.write_text(self.contract.read_text())
+        with self.assertRaisesRegex(ValueError, "fresh workspace"):
+            prepare_public.prepare(self.contract, self.output, self.source, None, agent_workspace=True)
+
     def test_two_cached_splits_work_when_old_source_is_absent(self) -> None:
         self.cache_split("train")
         self.cache_split("valid")

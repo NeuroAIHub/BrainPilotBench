@@ -12,6 +12,8 @@ Each task has public participant-level train and validation splits. The interfac
 
 ## Six-domain cognitive modeling experiment
 
+The [prompt guide](panel-prompts.md) links the six experiment descriptions to their source studies. All six use the [same modeling and evaluation instructions](_shared/prompts/cognitive-modeling-v1.md). The Agent receives the task procedure and reference scores without the cognitive model name.
+
 Maintainers with a separately authorized Test download can [prepare the splits](local-data-isolation.md) and [score frozen submissions on private Test](local-data-isolation.md#private-test-scoring) for these six tasks. Public scoring still uses validation. Local command Agents for these tasks require Docker with networking disabled. Use a separately isolated environment for manual or remote Agents.
 
 The [six selected tasks](six-domain-selection.csv) represent six domains. Match the parent directory of each of the 76 experiment IDs in the [public split index](public-source-index.json) to `path` in the [authors' experiment table](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/ebcc406c2e3d19cf94468a2aa25ff0f1720696b3/experiments.csv). Rank experiments within each `task_type` by public train plus validation marked responses. Experiments from the same paper compete individually.

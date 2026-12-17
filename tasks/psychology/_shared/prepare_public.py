@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -125,11 +126,29 @@ def cached_published_splits(spec: dict) -> dict[str, Path] | None:
     return paths
 
 
-def prepare(contract_path: Path, output: Path, source: Path | None, published_dir: Path | None) -> None:
+def panel_reference(spec: dict) -> bool:
+    """The six modeling prompts leave the cognitive reference unnamed."""
+    if "cognitive_baseline" not in spec:
+        return False
+    with (Path(__file__).resolve().parents[1] / "six-domain-selection.csv").open(encoding="utf-8") as stream:
+        return any(item["task_id"] == spec["task_id"] for item in csv.DictReader(stream))
+
+
+def prepare(contract_path: Path, output: Path, source: Path | None, published_dir: Path | None,
+            *, agent_workspace=False) -> None:
     spec = json.loads(contract_path.read_text(encoding="utf-8"))
     if spec.get("schema") != "bpb-psych101-public-contract/1":
         raise ValueError("Unexpected public contract")
+    anonymous = agent_workspace and panel_reference(spec)
+    if anonymous:
+        # Only the local workspace copy is redacted. The scorer reads the trusted contract.
+        spec.pop("cognitive_baseline")
     if output.exists():
+        if anonymous:
+            existing = output / "spec.json"
+            if (existing.is_symlink() or not existing.is_file()
+                    or json.loads(existing.read_text(encoding="utf-8")) != spec):
+                raise ValueError("Expected an anonymous panel spec. Use a fresh workspace")
         checked_split(output / "train.jsonl", spec, "train")
         checked_split(output / "valid.jsonl", spec, "valid")
         print("Verified existing public package:", output)
@@ -155,7 +174,10 @@ def prepare(contract_path: Path, output: Path, source: Path | None, published_di
                 stage_from_source(source, target, spec)
         for split in ("train", "valid"):
             checked_split(target / f"{split}.jsonl", spec, split)
-        shutil.copyfile(contract_path, target / "spec.json")
+        if anonymous:
+            (target / "spec.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+        else:
+            shutil.copyfile(contract_path, target / "spec.json")
         os.rename(target, output)
     print("Staged verified public package:", output)
 
@@ -173,8 +195,12 @@ def stage_behavior_baselines(data: Path, spec: dict) -> None:
         shutil.copyfile(Path(__file__).with_name("report_baselines.py"), stage / "run.py")
         frozen = fit(data, spec)
         (stage / "frozen.json").write_text(json.dumps(frozen, sort_keys=True) + "\n")
+        anonymous = panel_reference(spec)
         for split in ("fit", "holdout", "valid"):
             report = evaluate(data, spec, frozen, split, by_participant=True)
+            if anonymous:
+                report.pop("cognitive_model")
+                report.pop("cognitive_version")
             (stage / f"{split}.json").write_text(json.dumps(report, sort_keys=True, allow_nan=False) + "\n")
         if dest.exists():
             if dest.is_symlink() or not dest.is_dir() or any(
@@ -196,7 +222,7 @@ if __name__ == "__main__":
     choice.add_argument("--published-dir", type=Path)
     a = p.parse_args()
     try:
-        prepare(a.contract, a.output, a.source, a.published_dir)
+        prepare(a.contract, a.output, a.source, a.published_dir, agent_workspace=a.behavior_baselines)
         if a.behavior_baselines:
             stage_behavior_baselines(a.output, json.loads(a.contract.read_text()))
     except Exception as error:
