@@ -19,6 +19,6 @@ Use the study to establish what participants experienced. Use the published [Psy
 
 ## Review the Agent view
 
-After building the CLI, use [public preparation](README.md#run-a-public-task) with a fresh workspace and read `.bpb/TASK_PROMPT.md`. The six tasks omit the cognitive reference identity from the workspace copy of `public_data/spec.json` and the Fit, Holdout and Valid reports. The scorer still uses the original contract and frozen reference. Reference scores, action frequencies and split assignments are unchanged.
+After building the CLI, use [public preparation](README.md#run-a-public-task) with a fresh workspace and read `.bpb/TASK_PROMPT.md`. The six tasks omit the cognitive reference identity from the workspace copy of `public_data/spec.json` and the Fit, Holdout and Valid reports. The scorer still uses the original contract and frozen reference. Reports retain `cognitive_responses` so the submission can use the same denominator for each comparison.
 
 Use a fresh workspace if a previous setup wrote named references. The public repository contains implementation details for reproducibility. An Agent with access to that repository could still find those details. For experiments that require separation, expose only the intended workspace or the [restricted Fit view](local-data-isolation.md).

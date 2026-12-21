@@ -35,7 +35,8 @@ def observations(sequences, cls):
 
 
 def rational(sequences, cls):
-    counts = torch.zeros((2, 2), dtype=torch.float64)
+    n = len(cls.actions)
+    counts = torch.zeros((n, n), dtype=torch.float64)
     # Group identical logits to compute the exact full-batch cross entropy.
     for (ideal, action), count in Counter(observations(sequences, cls)).items():
         counts[ideal, action] = count
@@ -154,40 +155,38 @@ def dual_systems(sequences):
 def lottery_trials(sequences):
     problems = []
     for sequence in sequences:
-        for phase, legal, action, context, _ in sequence:
-            start, reward = cognitive.lottery_observation(context)
+        for _, _, action, observation, _ in cognitive.lottery_events(sequence):
+            if observation is None:
+                continue
+            start, reward = observation
             if start:
                 problems.append([])
-            problems[-1].append((legal.index(action), phase == "sample_free", reward or 0,
-                                 reward is not None))
-    for choice, free, reward, observed in batches(problems):
-        yield choice.long(), free.bool(), reward[:, None], observed[:, None]
+            problems[-1].append((cognitive.LOTTERY_ACTIONS.index(action), reward or 0, reward is not None))
+    for choice, reward, observed in batches(problems):
+        yield choice.long(), reward[:, None], observed[:, None]
 
 
 def rw_loss(params, trials):
     positive, negative, initial, weights = params
     n = len(trials[0][0])
-    values = initial.expand(n, 3)
+    values = initial.expand(n, 2)
     previous = torch.zeros_like(values)
     counts = torch.zeros_like(values)
-    history, repetitions, frequencies, targets, available = [], [], [], [], []
-    for choice, free, reward, observed in trials:
+    history, repetitions, frequencies, targets = [], [], [], []
+    for choice, reward, observed in trials:
         n = len(choice)
         values, previous = values[:n], previous[:n]
         counts = counts[:n] + previous
-        # Stop has no reward. Its value stays at the common starting value.
         delta = reward - values
         values = values + previous * observed * torch.where(delta >= 0, positive, negative) * delta
         history.append(values)
         repetitions.append(previous)
         frequencies.append(counts)
         targets.append(choice)
-        available.append(free)
-        previous = F.one_hot(choice, 3)
+        previous = F.one_hot(choice, 2)
 
     a, b, c = weights
     scores = a * torch.cat(history) + b * torch.cat(repetitions) + c * torch.cat(frequencies)
-    scores[:, 2] = scores[:, 2].masked_fill(~torch.cat(available), -torch.inf)
     return F.cross_entropy(scores, torch.cat(targets))
 
 

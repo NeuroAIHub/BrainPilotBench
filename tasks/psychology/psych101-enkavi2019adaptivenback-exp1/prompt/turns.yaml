@@ -11,3 +11,5 @@
     4. The task adjusts N between blocks. Fewer than three errors raise N by one, more than five lower it by one down to a minimum of one, and otherwise N stays unchanged. Use the N displayed at the current block's start.
 
     At prediction time the current letter is visible. The transcript provides no immediate correctness feedback. The next block's N is unavailable until its heading appears.
+
+    For the cognitive comparison use `cognitive_nll` on the marked key presses. The additional `nback_display_nll` in the reference report covers every displayed letter, including those with no key press. It is a separate diagnostic.

@@ -15,7 +15,7 @@ MODELS = {
     "zorowitz2023data/exp1.csv": "DualSystems",
     "hebart2023things/exp1.csv": "OOO16",
 }
-VERSION = "centaur-psych101-v1"
+VERSION = "centaur-psych101-v2"
 LEGACY = {"NeighborMix", "Map+stick"}
 
 
@@ -51,31 +51,27 @@ def binary_loss(logit, positive):
 
 
 class Rational:
-    """Centaur's softmax table. Rows and columns follow the two canonical actions."""
+    """Softmax over the response columns available in this evaluation."""
     @classmethod
-    def loss(cls, params, state, phase, action):
-        first, second = params["theta"][state]
-        return binary_loss(first - second, action == cls.first_action)
+    def loss(cls, params, state, phase, action, legal=None):
+        logits = params["theta"][state]
+        support = cls.actions if legal is None else legal
+        values = [logits[cls.actions.index(a)] for a in support]
+        peak = max(values)
+        return peak + math.log(sum(math.exp(v - peak) for v in values)) - values[support.index(action)]
 
 
 class Balloon(Rational):
-    first_action = "pump"
+    actions = ("pump", "collect")
 
-    # For a uniform burst point in 1..128, n*(128-n)/128 peaks at n=64.
-    # Use the same policy on every balloon, never its eventual burst point.
-    def __init__(self):
-        self.pumps = 0
-
+    # The released Frey losses have one probability per action at every
+    # pump count. Use one effective row, estimated from Fit only.
     def observe(self, context, keys, previous):
-        if "Balloon " in context:
-            self.pumps = 0
-        elif previous == "pump":
-            self.pumps += 1
-        return int(self.pumps >= 64)
+        return 0
 
 
 class Memory(Rational):
-    first_action = "match"
+    actions = ("match", "nonmatch", "nothing")
 
     def observe(self, context, keys, previous):
         # Every displayed letter occupies a position, even without a marked key.
@@ -108,26 +104,41 @@ class Exemplars:
         return binary_loss(params["beta"] * state, action == "category1")
 
 
-LOTTERY_ACTIONS = ("lottery1", "lottery2", "stop")
+LOTTERY_ACTIONS = ("lottery1", "lottery2")
 
 
-def lottery_observation(context):
-    """Identify a boundary or the outcome of the previous draw, never the current one."""
-    start = "new choice problem" in context
-    reward = re.search(r"and observe (.*?) points", context)
-    return start, float(reward[1]) if reward else None
+def lottery_events(events):
+    """Project the transcript onto Centaur's two lotteries, retaining stop rows for coverage."""
+    pending = None
+    for phase, legal, action, context, keys in events:
+        if pending is not None:
+            if phase != "final" or "new choice problem" in context:
+                raise ValueError("Expected a paying choice immediately after stop")
+            # The last sample outcome precedes the stop prompt. Carry it forward
+            # once, with the previous lottery still the most recent choice.
+            context = pending + context
+            pending = None
+        if action == "stop":
+            pending = context
+            yield phase, legal, action, None, keys
+            continue
+        reward = re.search(r"and observe (.*?) points", context)
+        observation = ("new choice problem" in context, float(reward[1]) if reward else None)
+        yield phase, legal, action, observation, keys
+    if pending is not None:
+        raise ValueError("Missing paying choice after stop")
 
 
 class Lotteries:
-    """One RW softmax over the available actions, with shared coefficients."""
+    """Binary RW policy for both samples and paying choices."""
     def __init__(self, params):
         self.params = params
 
-    def observe(self, context, keys, previous):
-        start, reward = lottery_observation(context)
+    def observe(self, observation, keys, previous):
+        start, reward = observation
         if start:
-            self.values = [self.params["initial"]] * 3
-            self.counts = [0] * 3
+            self.values = [self.params["initial"]] * 2
+            self.counts = [0] * 2
             last = None
         else:
             last = LOTTERY_ACTIONS.index(previous)
@@ -141,9 +152,7 @@ class Lotteries:
 
     @staticmethod
     def loss(params, state, phase, action):
-        logits = state if phase == "sample_free" else state[:2]
-        peak = max(logits)
-        return peak + math.log(sum(math.exp(v - peak) for v in logits)) - logits[LOTTERY_ACTIONS.index(action)]
+        return binary_loss(state[0] - state[1], LOTTERY_ACTIONS.index(action) == 0)
 
 
 class TwoStep:
@@ -274,7 +283,12 @@ class OddOneOut:
 def states(events, model):
     """Predictor sees only pre-response context, key assignment and the last action."""
     previous = None
+    if isinstance(model, Lotteries):
+        events = lottery_events(events)
     for phase, legal, action, context, keys in events:
+        if context is None:
+            yield phase, legal, action, None
+            continue
         state = model.observe(context, keys, previous)
         if isinstance(model, Grid):
             state = state, legal
@@ -292,4 +306,9 @@ def scored_events(events, reference):
     else:
         model = {"GCM1": Exemplars, "OOO16": OddOneOut, "NeighborMix": Grid, "Map+stick": Navigation}[name]()
     for phase, legal, action, state in states(events, model):
-        yield phase, legal, action, model.loss(params, state, phase, action)
+        if isinstance(model, Rational):
+            # Marked N-back responses condition on a key being pressed.
+            loss = model.loss(params, state, phase, action, legal)
+        else:
+            loss = None if state is None else model.loss(params, state, phase, action)
+        yield phase, legal, action, loss

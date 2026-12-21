@@ -48,6 +48,8 @@ Submit `report.md` and three `submission/seed-N/` bundles, each with `model.py`,
 
 Use fitting participants and fitting-group baseline scores to develop and revise one cognitive model. Freeze the three seed bundles and record a numerical behavioral prediction before viewing internal holdout data or scores. Compare the frozen model with chance, the human action base rate and the **RescorlaWagner** cognitive baseline on the holdout. Report any failed prediction and use the same bundles for public validation. See the [six-domain protocol and commands](../README.md#six-domain-cognitive-modeling-experiment).
 
+The [cognitive reference](../cognitive-baselines.md#wulff-lottery-sampling) covers lottery choices only. Compare it to `lottery_model_nll` on the same choices. Use `mean_response_nll` including free-sampling stops for the primary score and the other two comparisons.
+
 The task refuses `BPB_OFFICIAL_SCORING=1`. A task-scoped controller stages exactly nine frozen files and uses a pinned, network-disabled Docker worker with no current targets or private data mounted. See `../README.md` for the standalone inference image build and immutable-ID scoring command. A deterministic train-only byte-unigram pipeline reference is available at `reference/run_reference.sh`; it has not been fitted for this experiment in this integration.
 
 ## Source and provenance

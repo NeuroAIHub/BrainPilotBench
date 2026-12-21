@@ -107,4 +107,6 @@ node dist/cli.js score "$bundle" --private --evaluator-root "$evaluation" \
 
 The controller verifies the submission freeze, checks Test coverage and sends only the history through the current `<<` marker and already scored bytes. Earlier responses and feedback enter later prefixes. It scores UTF-8 bytes plus EOS for each marked response and averages NLL over responses, then seeds 0, 1 and 2. Zero probability sets `nll_infinite=1` and omits the finite mean. The three references are chance, human base rate and the pinned cognitive model. Positive gains mean lower model NLL.
 
+For [Wulff](cognitive-baselines.md#wulff-lottery-sampling), the controller also computes `lottery_model_nll` from the same predictions. It excludes stops and conditions free draws on a lottery key. The cognitive gain uses this score over `cognitive_responses`. All marked responses still contribute to the primary score and the other two references.
+
 The owner receives aggregate metrics and the submission freeze hash in `scores.private.json` (0600). Keep this file and the CLI log out of Agent workspaces. Public `scores.json` and the public leaderboard remain separate. The upstream official mode is unavailable.

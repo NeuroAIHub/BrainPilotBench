@@ -192,15 +192,32 @@ class Worker:
                 process.stdout.close()
 
 
+def lottery_loss(event, first_byte, eos_loss, full_loss):
+    """Compare a submitted model to binary RW without changing the primary byte score."""
+    phase, _, action, _, keys = event
+    if action == "stop":
+        return None
+    if phase != "sample_free":
+        return full_loss
+    # Both keys are distinct single bytes. Condition the first byte on sampling
+    # either lottery and retain the actual EOS loss. No counterfactual queries.
+    mass = {a: first_byte[ord(k)] for k, a in keys.items() if a != "stop"}
+    if not mass[action]:
+        return math.inf
+    return -math.log(mass[action] / sum(mass.values())) + eos_loss
+
+
 def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: float, image: str,
                *, split="valid", worker_factory=None) -> dict:
-    grid_panel = False
+    grid_panel = lottery_panel = False
     if spec.get("behavior_baselines_version"):
-        from behavior_baselines import GRID, decisions
+        from behavior_baselines import GRID, WULFF, decisions, events
         grid_panel = spec["experiment_id"] == GRID
+        lottery_panel = spec["experiment_id"] == WULFF and "cognitive_baseline" in spec
     worker = (worker_factory or Worker)(stage, seed, image)
     losses = []
     legal_losses = []
+    lottery_losses = []
     try:
         for row in rows:
             ready = worker.request({"op": "new_participant"}, deadline)
@@ -209,6 +226,8 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
             transcript = parse_transcript(row["text"])
             if grid_panel:
                 grid_support = decisions(GRID, row["text"])
+            if lottery_panel:
+                lottery_support = events(WULFF, row["text"])
             for span in transcript.responses:
                 prefix = transcript.prefix_for(span.response_id)
                 if spec["response_space_profile"] == "byte_next_v1":
@@ -224,11 +243,17 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
                         if reply.get("response_id") != span.response_id or reply.get("step") != step:
                             raise ValueError("Byte worker response ID/step mismatch")
                         distribution = checked_byte_distribution(reply.get("probabilities"))
+                        if lottery_panel and step == 0:
+                            first_byte = distribution
                         probability = distribution[symbol]
                         token_losses.append(-math.log(probability) if probability else math.inf)
                         if symbol != 256:
                             prior.append(symbol)
                     losses.append(math.fsum(token_losses) if all(math.isfinite(v) for v in token_losses) else math.inf)
+                    if lottery_panel:
+                        loss = lottery_loss(next(lottery_support), first_byte, token_losses[-1], losses[-1])
+                        if loss is not None:
+                            lottery_losses.append(loss)
                     if grid_panel:
                         _, legal, action = next(grid_support)
                         if action in legal:
@@ -248,6 +273,10 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
         infinite = any(math.isinf(loss) for loss in losses)
         result = {"seed": seed, "nll": None if infinite else math.fsum(losses) / len(losses),
                   "infinite_nll": infinite, "responses": len(losses)}
+        if lottery_panel:
+            total = math.fsum(lottery_losses)
+            result["cognitive_responses"] = len(lottery_losses)
+            result["lottery_model_nll"] = total / len(lottery_losses) if lottery_losses and math.isfinite(total) else None
         if grid_panel:
             legal_sum = math.fsum(legal_losses)
             result["legal_responses"] = len(legal_losses)
@@ -310,7 +339,7 @@ def score_split(bundle, data, spec, image, *, split, worker_factory=None, train_
         detail.update(status="test_infinite_loss" if infinite else "scored_private_test", scope="private_test",
                       inference_backend=os.environ["BPB_SUBMISSION_ISOLATION"])
     if "behavior_baselines_version" in spec:
-        from behavior_baselines import VERSION, evaluate, fit
+        from behavior_baselines import VERSION, WULFF, evaluate, fit
         if spec["behavior_baselines_version"] != VERSION:
             raise ValueError("Unknown behavioral reference version")
         # Recompute using trusted code and pinned data, never agent-reported scores.
@@ -324,17 +353,27 @@ def score_split(bundle, data, spec, image, *, split, worker_factory=None, train_
             for key in (f"{name}_nll", f"legal_{name}_nll"):
                 if references.get(key) is not None:
                     flat[key] = references[key]
+        for key in ("cognitive_responses", "nback_displays", "nback_display_nll"):
+            if key in references:
+                flat[key] = references[key]
+        cognitive_score = "mean_response_nll"
+        if spec["experiment_id"] == WULFF and "cognitive_baseline" in spec:
+            cognitive_score = "lottery_model_nll"
+            if any(item.get("cognitive_responses") != references["cognitive_responses"] for item in results):
+                raise ValueError("Lottery response subsets differ")
+            if all(item["lottery_model_nll"] is not None for item in results):
+                flat["lottery_model_nll"] = math.fsum(item["lottery_model_nll"] for item in results) / len(results)
         if "legal_responses" in results[0]:
             if any(item["legal_responses"] != references["legal_responses"] for item in results):
                 raise ValueError("Grid response subsets differ")
             if all(item["legal_nll"] is not None for item in results):
                 flat["legal_model_nll"] = math.fsum(item["legal_nll"] for item in results) / len(results)
-        # Full and unrevealed-only gains each use matching response sets.
-        for prefix, model_key in (("", "mean_response_nll"), ("legal_", "legal_model_nll")):
-            for name in ("base_rate", "cognitive"):
-                key = f"{prefix}{name}_nll"
-                if model_key in flat and key in flat:
-                    flat[f"{prefix}nll_gain_over_{name}"] = flat[key] - flat[model_key]
+        # Compare only scores on the same response set and action space.
+        for name, model_key in (("base_rate", "mean_response_nll"), ("cognitive", cognitive_score)):
+            if model_key in flat and f"{name}_nll" in flat:
+                flat[f"nll_gain_over_{name}"] = flat[f"{name}_nll"] - flat[model_key]
+            if "legal_model_nll" in flat and f"legal_{name}_nll" in flat:
+                flat[f"legal_nll_gain_over_{name}"] = flat[f"legal_{name}_nll"] - flat["legal_model_nll"]
     return flat, detail
 
 

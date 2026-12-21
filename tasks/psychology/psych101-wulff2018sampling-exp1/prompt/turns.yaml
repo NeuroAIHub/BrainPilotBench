@@ -11,3 +11,5 @@
     4. The **paying choice** uses one of the two lottery keys. A new draw from that lottery determines the payoff. The final response is the choice of lottery. The payoff itself is not a prediction target.
 
     The same key can request a sample or commit to a lottery. Use the instructions and the wording visible before the current response to distinguish these decisions. The eventual number of freely chosen draws is unknown while sampling.
+
+    Include stops in the primary NLL and comparisons with chance and the human base rate. For the cognitive comparison only, report a second model NLL (`lottery_model_nll`) over the `cognitive_responses` lottery choices. Exclude stops. For each free draw, divide the predicted first-byte probability of the observed key by the sum for both lottery keys. Keep the usual EOS loss. Score fixed draws and paying choices as usual. Use these same predictions without giving the model advance notice of whether a participant will stop.

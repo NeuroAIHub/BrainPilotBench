@@ -4,18 +4,18 @@ The six tasks use the model families in the [Centaur modeling supplement, printe
 
 ## How to read the results
 
-The numbers below are BrainPilotBench negative log likelihoods in nats per marked response. Lower is better. The [public results](six-domain-baseline-results.csv) include sample sizes, chance and human base rates. Report the reference version `centaur-psych101-v1` with any gain over a cognitive baseline. Recompute gains from earlier runs using the same split and the new reference. The participant partition, primary model score and other two baselines have not changed.
+The numbers below are BrainPilotBench negative log likelihoods in nats per response covered by the cognitive reference. Lower is better. The [public results](six-domain-baseline-results.csv) give the denominator in `cognitive_responses`. The primary score, chance and human base rate still cover all `responses`. Only Wulff uses different denominators. Report the reference version `centaur-psych101-v2` with any gain. Recompute Wulff gains by rescoring the frozen submission. A full-response mean alone cannot recover the conditional likelihood.
 
 | Task | Centaur model | Reference ID | Holdout NLL | Valid NLL |
 | --- | --- | --- | ---: | ---: |
-| Frey · balloon inflation | Rational | `Rational` | 0.090095 | 0.088025 |
+| Frey · balloon inflation | Rational | `Rational` | 0.090596 | 0.088588 |
 | Enkavi · adaptive N-back | Rational | `Rational` | 0.484180 | 0.485323 |
 | Badham · categorization | Generalized context | `GCM1` | 0.596949 | 0.598852 |
-| Wulff · lottery sampling | Rescorla–Wagner | `RescorlaWagner` | 0.716341 | 0.699097 |
+| Wulff · lottery sampling | Rescorla–Wagner | `RescorlaWagner` | 0.543339 | 0.531169 |
 | Zorowitz · two-step choice | Dual systems | `DualSystems` | 0.621744 | 0.562172 |
 | Hebart · odd object | Odd-one-out | `OOO16` | 0.823346 | 0.822909 |
 
-The [Centaur paper](https://www.nature.com/articles/s41586-025-09215-4) reports its own held-out participant results. These local scores use BrainPilotBench participants, response coverage and the conventions below. The article also groups several sources under the two-step task. Direct numerical comparison with its Extended Data Table 1 requires matching splits and preprocessing.
+The [Centaur paper](https://www.nature.com/articles/s41586-025-09215-4) reports its own held-out participant results. Direct numerical comparison with Extended Data Table 1 requires matching splits and preprocessing. The [released cognitive losses](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/main/results/custom_metrics_full_log_likelihoods_baselines.pth) help identify response coverage and encoding where the supplement omits details. All local parameters are estimated from public Fit.
 
 ## Prediction rules
 
@@ -23,10 +23,10 @@ The [scorer](_shared/cognitive_baselines.py) starts a fresh state for every part
 
 ### Frey and Enkavi
 
-The [rational model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=10) learns a two-by-two matrix of logits per task. The ideal action indexes the row and the recorded action indexes the column. A softmax across each row gives the response probabilities. Two encoding conventions are needed for the transcripts.
+The [rational model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=10) learns a matrix of logits per task. The ideal action indexes the row and the recorded action indexes the column. A softmax across each row gives the response probabilities.
 
-- **Balloon inflation.** The supplement leaves the ideal-action construction unspecified. We use the [standard 128-pump task](https://pmc.ncbi.nlm.nih.gov/articles/PMC10107752/) with a uniform burst point. Planning to collect after `n` successful pumps gives expected points `n(128 − n)/128`, maximized at 64. The ideal action is pump until 64 successes on this balloon, then collect. The recorded burst point never enters the decision. Row and column order is pump, collect.
-- **Adaptive N-back.** Compare the current letter with the letter N positions back within this block, ignoring case. Count unmarked letters and reset at block boundaries. A marked response before N previous letters uses the nonmatch row. This implements the [task's otherwise instruction](https://github.com/expfactory/expfactory-experiments/blob/master/adaptive_n_back/experiment.js). The table is shared across all values of N. Row and column order is match, nonmatch.
+- **Balloon inflation.** The released losses show one probability for pumping and one for collecting across pump counts. Use one effective row of the two-action table, with no pump threshold or access to the eventual burst point. This reproduces the observable response rule. The supplement does not specify how the authors constructed the ideal actions, so the exact latent rule is unknown.
+- **Adaptive N-back.** Compare the current letter with the letter N positions back within this block, ignoring case. Reset at block boundaries. Before N previous letters are available use the nonmatch row, following the [task instructions](https://github.com/expfactory/expfactory-experiments/blob/master/adaptive_n_back/experiment.js). Share a three-action table across loads. During fitting every letter contributes an outcome of match, nonmatch or no press, including trailing omissions. Report this three-way likelihood as `nback_display_nll` over `nback_displays`. The submission predicts only marked keys. For that comparison, `cognitive_nll` uses a softmax over the two key logits, conditioning on a press. Unmarked letters still enter the history.
 
 ### Badham and Hebart
 
@@ -37,9 +37,13 @@ The [rational model](https://api.repository.cam.ac.uk/server/api/core/bitstreams
 
 The [Rescorla–Wagner model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=7) uses one six-parameter policy across the whole problem. Each option starts at the same fitted value `d`. Update only the sampled option toward its observed raw payoff. The sign of the prediction error selects one of two learning rates. The logit for an available action is `a × value + b × previous-action indicator + c × prior selection count`. Counts start at zero and accumulate within the problem.
 
-The public formula leaves stop-key handling unspecified. To score all marked responses we treat stop as an available third action during free sampling only. Stop receives no payoff and its value stays at `d`. On the following paid choice neither lottery was the immediately preceding action. Fixed sampling and all paid choices normalize over two actions. All Fit participants contribute to the loss. The [authors' open-loop code](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/main/openloop/models.py) includes an optional 500-person memory workaround. Variable-length batches let us keep the full Fit split.
+The released loss vector covers the two lottery keys during sampling and payment. Exclude the free-sampling stop key from both fitting and cognitive scoring. The last sample still supplies its payoff, repetition indicator and count to the paying choice. A stop before any sample leaves both initial values equal. The [authors' open-loop code](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/main/openloop/models.py) includes an optional 500-person memory workaround. Variable-length batches let us keep the full Fit split.
+
+For the matching submission score `lottery_model_nll`, omit stops. On a free draw, use `p(key) / (p(key1) + p(key2))` for the first byte and retain the observed EOS loss. A zero probability for the observed key gives infinite loss. Use the ordinary byte and EOS score for fixed draws and paying choices. Average over the covered choices for each seed and then over seeds. The cognitive gain is `cognitive_nll − lottery_model_nll`. All stops still count in the primary score and comparisons with chance and the human base rate.
 
 ### Zorowitz two-step learning
+
+The released cognitive losses have no entry for Zorowitz. The [table script](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/main/plots/tab1_new.py#L31-L35) retains the Kool 2016 cognitive result for the two-step row. Here the same model family is fitted to Zorowitz.
 
 The [dual-systems model](https://api.repository.cam.ac.uk/server/api/core/bitstreams/7ccb6951-2b99-4028-836c-5c660bdcd8e0/content#page=6) follows the [authors' two-step implementation](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/main/openloop/models.py). Values start at zero. The first listed rocket has a 70% chance of reaching blue and the other has a 70% chance of reaching red. Compute each planned rocket value from these probabilities and the best current alien value on each planet. Mix planned and learned rocket values with one fitted weight. Add a repetition term only for the previous rocket. At the second decision use the two learned alien values on the observed planet. One inverse temperature scales both stages.
 
