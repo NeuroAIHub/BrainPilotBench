@@ -208,7 +208,8 @@ def lottery_loss(event, first_byte, eos_loss, full_loss):
 
 
 def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: float, image: str,
-               *, split="valid", worker_factory=None) -> dict:
+               *, split="valid", worker_factory=None, observe_response=None) -> dict:
+    """Score one seed. Optional owner-side diagnostics never enter the inference worker."""
     grid_panel = lottery_panel = False
     if spec.get("behavior_baselines_version"):
         from behavior_baselines import GRID, WULFF, decisions, events
@@ -243,7 +244,7 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
                         if reply.get("response_id") != span.response_id or reply.get("step") != step:
                             raise ValueError("Byte worker response ID/step mismatch")
                         distribution = checked_byte_distribution(reply.get("probabilities"))
-                        if lottery_panel and step == 0:
+                        if step == 0 and (lottery_panel or observe_response is not None):
                             first_byte = distribution
                         probability = distribution[symbol]
                         token_losses.append(-math.log(probability) if probability else math.inf)
@@ -254,6 +255,8 @@ def score_seed(stage: Path, seed: int, rows: list[dict], spec: dict, deadline: f
                         loss = lottery_loss(next(lottery_support), first_byte, token_losses[-1], losses[-1])
                         if loss is not None:
                             lottery_losses.append(loss)
+                    if observe_response is not None:
+                        observe_response(span, first_byte, losses[-1], loss if lottery_panel else losses[-1])
                     if grid_panel:
                         _, legal, action = next(grid_support)
                         if action in legal:

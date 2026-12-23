@@ -8,6 +8,8 @@ Participants choose rockets to reach planets, then choose aliens to trade with f
 > **Agent benchmark results: not yet available.**
 > A task-level reference pipeline is not an accepted Agent result or an official Test score.
 
+**Cognitive modeling** · Develop a non-neural cognitive model. The [open task](../psych101-zorowitz2023data-exp1-open/README.md) uses the same data and scoring rules.
+
 ## Task at a glance
 
 | Field | Details |

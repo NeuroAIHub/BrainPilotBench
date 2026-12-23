@@ -126,12 +126,24 @@ def cached_published_splits(spec: dict) -> dict[str, Path] | None:
     return paths
 
 
+def panel_sources() -> dict[str, str]:
+    """Map the twelve task identities to the six published data identities."""
+    with Path(__file__).resolve().parents[1].joinpath("six-domain-selection.csv").open(encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    mapping = {}
+    for row in rows:
+        source = row["task_id"]
+        if row["open_task_id"] != source + "-open" or not source.startswith("psych101-") or Path(source).name != source:
+            raise ValueError("Invalid Psych-101 task pair")
+        mapping[source] = mapping[row["open_task_id"]] = source
+    if len(rows) != 6 or len(mapping) != 12:
+        raise ValueError("Expected six distinct task pairs")
+    return mapping
+
+
 def panel_reference(spec: dict) -> bool:
-    """The six modeling prompts leave the cognitive reference unnamed."""
-    if "cognitive_baseline" not in spec:
-        return False
-    with (Path(__file__).resolve().parents[1] / "six-domain-selection.csv").open(encoding="utf-8") as stream:
-        return any(item["task_id"] == spec["task_id"] for item in csv.DictReader(stream))
+    """Keep the reference model anonymous for both modeling conditions."""
+    return "cognitive_baseline" in spec and spec["task_id"] in panel_sources()
 
 
 def prepare(contract_path: Path, output: Path, source: Path | None, published_dir: Path | None,

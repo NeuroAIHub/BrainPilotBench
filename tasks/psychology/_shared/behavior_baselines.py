@@ -260,7 +260,9 @@ def navigation_losses(action, counts, cognitive_loss):
 def cognitive_reference(spec, fit_ids):
     expected = cognitive.provenance(spec, fit_ids)
     pin = spec["cognitive_baseline"]
-    raw = (Path(__file__).with_name("cognitive") / (spec["task_id"] + ".json")).read_bytes()
+    from prepare_public import panel_sources
+    source = panel_sources().get(spec["task_id"], spec["task_id"])
+    raw = (Path(__file__).with_name("cognitive") / (source + ".json")).read_bytes()
     if pin["id"] != expected["id"] or hashlib.sha256(raw).hexdigest() != pin["sha256"]:
         raise ValueError("Wrong cognitive baseline or weights")
     model = json.loads(raw)

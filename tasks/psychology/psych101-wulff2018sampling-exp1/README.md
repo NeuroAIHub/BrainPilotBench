@@ -8,6 +8,8 @@ Participants sample two lotteries to learn their outcomes and probabilities befo
 > **Agent benchmark results: not yet available.**
 > A task-level reference pipeline is not an accepted Agent result or an official Test score.
 
+**Cognitive modeling** · Develop a non-neural cognitive model. The [open task](../psych101-wulff2018sampling-exp1-open/README.md) uses the same data and scoring rules.
+
 ## Task at a glance
 
 | Field | Details |

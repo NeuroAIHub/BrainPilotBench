@@ -1,0 +1,13 @@
+- template: cognitive-modeling-v1
+  instruction: open
+  then: wait_idle
+  send: |-
+    ### Two decisions in a space treasure hunt
+
+    In `zorowitz2023data/exp1.csv`, participants search for treasure over 201 journeys. Predict both choices on every journey, in the order they occur. A journey contains two responses separated by a landing.
+
+    1. **Choose a rocket.** The participant sees two named rockets. Each rocket usually travels to one planet and sometimes to the other. Predict the chosen rocket's displayed letter before the destination is revealed. The instructions describe the travel pattern without specifying which planet the current trip will reach.
+    2. **Choose a trading partner.** The landing reveals the blue or red planet and its two named aliens. The chosen rocket, actual destination and two available aliens are now visible. Predict the selected alien's displayed letter. The other planet's aliens are unavailable on this visit.
+    3. **Observe the outcome.** The chosen alien gives treasure or junk. Participants are told that the chance of treasure depends on the alien and can change gradually. Only the chosen alien's outcome is shown, after the second response. The next journey begins with another rocket choice.
+
+    The transcript identifies rockets and aliens by their names. Their order in the text does not establish left or right screen position. The landing and the outcome are observations. Neither is a response to predict.

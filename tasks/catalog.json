@@ -4,8 +4,8 @@
   "release_status": "integration_candidate_not_released",
   "validation_policy": "Four first-batch reference checks; version-bound local invasive, five pose-task and source-reviewed SAM2Mice tracking acceptances with fixed references and isolated owner Test interface checks; Brain-Score fixed-layer submission and Oracle/NOP checks; four deferred Airscope proposals are excluded from the active catalogue; no formal Agent results or historical private Test replay",
   "counts": {
-    "total": 135,
-    "runnable": 130,
+    "total": 141,
+    "runnable": 136,
     "candidate": 5,
     "mouse_candidate": 0,
     "preparation_ready": 4,
@@ -1161,7 +1161,7 @@
       "domain": "psychology",
       "directory": "tasks/psychology/psych101-badham2017deficits-exp1",
       "entry_kind": "runnable",
-      "task_version": "0.6-byte-next-v1",
+      "task_version": "0.7-byte-next-v1",
       "validation": "structure_checked_not_data_run",
       "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
@@ -1175,6 +1175,29 @@
       "hosted_data_availability": "published_public_snapshot",
       "data_access": "pinned_public_snapshot",
       "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "cognitive",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
+    },
+    {
+      "task_id": "psych101-badham2017deficits-exp1-open",
+      "domain": "psychology",
+      "directory": "tasks/psychology/psych101-badham2017deficits-exp1-open",
+      "entry_kind": "runnable",
+      "task_version": "0.7-byte-next-v1",
+      "validation": "structure_checked_not_data_run",
+      "evaluation_scope": "public_validation_and_owner_test",
+      "primary_metric": {
+        "id": "mean_response_nll",
+        "direction": "minimize",
+        "unit": "nats/response"
+      },
+      "evaluation_profile": "byte_next_v1:utf8-byte-eos-v1",
+      "source_task_id": "badham2017deficits/exp1.csv",
+      "data_status": "published_public_package",
+      "hosted_data_availability": "published_public_snapshot",
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "open",
       "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
@@ -1277,7 +1300,7 @@
       "domain": "psychology",
       "directory": "tasks/psychology/psych101-enkavi2019adaptivenback-exp1",
       "entry_kind": "runnable",
-      "task_version": "0.6-byte-next-v1",
+      "task_version": "0.7-byte-next-v1",
       "validation": "structure_checked_not_data_run",
       "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
@@ -1291,6 +1314,29 @@
       "hosted_data_availability": "published_public_snapshot",
       "data_access": "pinned_public_snapshot",
       "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "cognitive",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
+    },
+    {
+      "task_id": "psych101-enkavi2019adaptivenback-exp1-open",
+      "domain": "psychology",
+      "directory": "tasks/psychology/psych101-enkavi2019adaptivenback-exp1-open",
+      "entry_kind": "runnable",
+      "task_version": "0.7-byte-next-v1",
+      "validation": "structure_checked_not_data_run",
+      "evaluation_scope": "public_validation_and_owner_test",
+      "primary_metric": {
+        "id": "mean_response_nll",
+        "direction": "minimize",
+        "unit": "nats/response"
+      },
+      "evaluation_profile": "byte_next_v1:utf8-byte-eos-v1",
+      "source_task_id": "enkavi2019adaptivenback/exp1.csv",
+      "data_status": "published_public_package",
+      "hosted_data_availability": "published_public_snapshot",
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "open",
       "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
@@ -1412,7 +1458,7 @@
       "domain": "psychology",
       "directory": "tasks/psychology/psych101-frey2017risk-exp1",
       "entry_kind": "runnable",
-      "task_version": "0.6-byte-next-v1",
+      "task_version": "0.7-byte-next-v1",
       "validation": "structure_checked_not_data_run",
       "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
@@ -1426,6 +1472,29 @@
       "hosted_data_availability": "published_public_snapshot",
       "data_access": "pinned_public_snapshot",
       "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "cognitive",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
+    },
+    {
+      "task_id": "psych101-frey2017risk-exp1-open",
+      "domain": "psychology",
+      "directory": "tasks/psychology/psych101-frey2017risk-exp1-open",
+      "entry_kind": "runnable",
+      "task_version": "0.7-byte-next-v1",
+      "validation": "structure_checked_not_data_run",
+      "evaluation_scope": "public_validation_and_owner_test",
+      "primary_metric": {
+        "id": "mean_response_nll",
+        "direction": "minimize",
+        "unit": "nats/response"
+      },
+      "evaluation_profile": "byte_next_v1:utf8-byte-eos-v1",
+      "source_task_id": "frey2017risk/exp1.csv",
+      "data_status": "published_public_package",
+      "hosted_data_availability": "published_public_snapshot",
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "open",
       "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
@@ -1564,7 +1633,7 @@
       "domain": "psychology",
       "directory": "tasks/psychology/psych101-hebart2023things-exp1",
       "entry_kind": "runnable",
-      "task_version": "0.6-byte-next-v1",
+      "task_version": "0.7-byte-next-v1",
       "validation": "structure_checked_not_data_run",
       "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
@@ -1578,6 +1647,29 @@
       "hosted_data_availability": "published_public_snapshot",
       "data_access": "pinned_public_snapshot",
       "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "cognitive",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
+    },
+    {
+      "task_id": "psych101-hebart2023things-exp1-open",
+      "domain": "psychology",
+      "directory": "tasks/psychology/psych101-hebart2023things-exp1-open",
+      "entry_kind": "runnable",
+      "task_version": "0.7-byte-next-v1",
+      "validation": "structure_checked_not_data_run",
+      "evaluation_scope": "public_validation_and_owner_test",
+      "primary_metric": {
+        "id": "mean_response_nll",
+        "direction": "minimize",
+        "unit": "nats/response"
+      },
+      "evaluation_profile": "byte_next_v1:utf8-byte-eos-v1",
+      "source_task_id": "hebart2023things/exp1.csv",
+      "data_status": "published_public_package",
+      "hosted_data_availability": "published_public_snapshot",
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "open",
       "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
@@ -2507,7 +2599,7 @@
       "domain": "psychology",
       "directory": "tasks/psychology/psych101-wulff2018sampling-exp1",
       "entry_kind": "runnable",
-      "task_version": "0.6-byte-next-v1",
+      "task_version": "0.7-byte-next-v1",
       "validation": "structure_checked_not_data_run",
       "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
@@ -2521,6 +2613,29 @@
       "hosted_data_availability": "published_public_snapshot",
       "data_access": "pinned_public_snapshot",
       "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "cognitive",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
+    },
+    {
+      "task_id": "psych101-wulff2018sampling-exp1-open",
+      "domain": "psychology",
+      "directory": "tasks/psychology/psych101-wulff2018sampling-exp1-open",
+      "entry_kind": "runnable",
+      "task_version": "0.7-byte-next-v1",
+      "validation": "structure_checked_not_data_run",
+      "evaluation_scope": "public_validation_and_owner_test",
+      "primary_metric": {
+        "id": "mean_response_nll",
+        "direction": "minimize",
+        "unit": "nats/response"
+      },
+      "evaluation_profile": "byte_next_v1:utf8-byte-eos-v1",
+      "source_task_id": "wulff2018sampling/exp1.csv",
+      "data_status": "published_public_package",
+      "hosted_data_availability": "published_public_snapshot",
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "open",
       "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {
@@ -2585,7 +2700,7 @@
       "domain": "psychology",
       "directory": "tasks/psychology/psych101-zorowitz2023data-exp1",
       "entry_kind": "runnable",
-      "task_version": "0.6-byte-next-v1",
+      "task_version": "0.7-byte-next-v1",
       "validation": "structure_checked_not_data_run",
       "evaluation_scope": "public_validation_and_owner_test",
       "primary_metric": {
@@ -2599,6 +2714,29 @@
       "hosted_data_availability": "published_public_snapshot",
       "data_access": "pinned_public_snapshot",
       "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "cognitive",
+      "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
+    },
+    {
+      "task_id": "psych101-zorowitz2023data-exp1-open",
+      "domain": "psychology",
+      "directory": "tasks/psychology/psych101-zorowitz2023data-exp1-open",
+      "entry_kind": "runnable",
+      "task_version": "0.7-byte-next-v1",
+      "validation": "structure_checked_not_data_run",
+      "evaluation_scope": "public_validation_and_owner_test",
+      "primary_metric": {
+        "id": "mean_response_nll",
+        "direction": "minimize",
+        "unit": "nats/response"
+      },
+      "evaluation_profile": "byte_next_v1:utf8-byte-eos-v1",
+      "source_task_id": "zorowitz2023data/exp1.csv",
+      "data_status": "published_public_package",
+      "hosted_data_availability": "published_public_snapshot",
+      "data_access": "pinned_public_snapshot",
+      "private_data_access": "source_prepared_evaluator",
+      "modeling_condition": "open",
       "private_score_entry": "bp-bench score <bundle> --private --evaluator-root <owner/evaluator> --isolation docker --inference-image <digest>"
     },
     {

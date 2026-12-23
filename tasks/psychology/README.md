@@ -1,6 +1,6 @@
-# Model human behavior across 76 Psych-101 tasks
+# Model human behavior across 82 Psych-101 tasks
 
-These 76 task interfaces cover published experiment IDs in the psychology category of [BrainPilotBench v1](../../README.md#task-suite). An ID identifies a source experiment. The IDs do not represent 76 independent papers.
+These 82 task interfaces cover 76 published experiment IDs in the psychology category of [BrainPilotBench v1](../../README.md#task-suite). An ID identifies a source experiment. The IDs do not represent 76 independent papers.
 
 The scientific question is whether an Agent model can predict human responses from the trial history available before each response. The target is the participant's recorded action or answer, not an ideal solution. The tasks span reward choices, classification, memory, navigation, estimation, and response control.
 
@@ -10,13 +10,15 @@ Each task has public participant-level train and validation splits. The interfac
 > **Agent benchmark results: not yet available.**
 > Runnable tasks and published public data do not establish an accepted Agent benchmark result.
 
-## Six-domain cognitive modeling experiment
+## Paired modeling across six domains
 
-The [prompt guide](panel-prompts.md) links the six experiment descriptions to their source studies. All six use the [same modeling and evaluation instructions](_shared/prompts/cognitive-modeling-v1.md). The Agent receives the task procedure and reference scores without the cognitive model name.
+The [prompt guide](panel-prompts.md) links the six experiment descriptions to their source studies. Each has two task IDs. The original ID asks for a non-neural cognitive model. The `-open` ID allows any modeling approach. The twelve tasks share the [evaluation protocol](_shared/prompts/cognitive-modeling-v1.md). Model choice is analyzed separately from NLL. The Agent receives the task procedure and reference scores without the cognitive model name.
 
-Maintainers with a separately authorized Test download can [prepare the splits](local-data-isolation.md) and [score frozen submissions on private Test](local-data-isolation.md#private-test-scoring) for these six tasks. Public scoring still uses validation. Local command Agents for these tasks require Docker with networking disabled. Use a separately isolated environment for manual or remote Agents.
+For registered Codex and Claude Code sessions, use the [Bench workspace runner](../../scripts/psych101_runtime/README.md). Agents write `model.py` and `report.md` directly. Bench trains all three seeds, freezes the files and uses the shared byte scorer. The final chat reply is retained only for analysis.
 
-The [six selected tasks](six-domain-selection.csv) represent six domains. Match the parent directory of each of the 76 experiment IDs in the [public split index](public-source-index.json) to `path` in the [authors' experiment table](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/ebcc406c2e3d19cf94468a2aa25ff0f1720696b3/experiments.csv). Rank experiments within each `task_type` by public train plus validation marked responses. Experiments from the same paper compete individually.
+Maintainers with a separately authorized Test download can [prepare the splits](local-data-isolation.md) and [score frozen submissions on private Test](local-data-isolation.md#private-test-scoring) for these twelve tasks. Public scoring still uses validation. Local command Agents for these tasks require Docker with networking disabled. Use a separately isolated environment for manual or remote Agents.
+
+The [six selected experiments](six-domain-selection.csv) represent six domains. Match the parent directory of each of the 76 experiment IDs in the [public split index](public-source-index.json) to `path` in the [authors' experiment table](https://github.com/marcelbinz/Llama-3.1-Centaur-70B/blob/ebcc406c2e3d19cf94468a2aa25ff0f1720696b3/experiments.csv). Rank experiments within each `task_type` by public train plus validation marked responses. Experiments from the same paper compete individually.
 
 The MDP choice is [Zorowitz and Niv's two-step task](psych101-zorowitz2023data-exp1/README.md), with 55,878 public responses. We screened the [15 MDP experiments](mdp-public.csv) for repeated histories, set aside unreliable navigation records and took the largest remaining experiment by public responses. Both choices, the planet reached and the reward matched the original trial sequences for all 139 public participants. [Reproduce the audit](local-data-isolation.md#trajectory-audit). Test sizes and scores do not enter the ranking.
 
@@ -24,7 +26,7 @@ The MDP choice is [Zorowitz and Niv's two-step task](psych101-zorowitz2023data-e
 - The original Zorowitz trial table is publicly available. Keep the complete table out of Agent workspaces. Restrict network access during research and disclose possible prior exposure when interpreting results.
 - Wulff has one extra identical text within Fit. After mapping keys to lottery actions, 42 holdout and 55 validation histories also occur in Fit, including their feedback. Keep the original splits and disclose this overlap.
 
-For these six tasks, develop and submit one cognitive model. You may repeatedly revise its mechanism and parameters using fitting participants and their baseline scores. Before viewing internal holdout or public validation data or scores, freeze all three seed bundles and record a numerical conditional prediction. Report gains over the human base rate and the task-specific cognitive baseline. State whether the prediction held, including any failure. Evaluate the same frozen bundles on public validation. The files and commands are available locally from the start; this order is a research protocol, not a blind Test or an access restriction.
+Submit one model per task. You may repeatedly revise its design and parameters using fitting participants and their baseline scores. Before viewing internal holdout or public validation data or scores, freeze all three seed bundles and record a numerical conditional prediction. Report gains over the human base rate and the task-specific cognitive baseline. State whether the prediction held, including any failure. Evaluate the same frozen bundles on public validation. The files and commands are available locally from the start; this order is a research protocol, not a blind Test or an access restriction.
 
 After `prepare`, use these commands **inside the new workspace**, in order:
 
@@ -32,13 +34,14 @@ After `prepare`, use these commands **inside the new workspace**, in order:
 python3 behavior_baselines/run.py fit-data > fit.jsonl
 python3 behavior_baselines/run.py fit
 # Revise on fit.jsonl, then freeze all three bundles and the conditional prediction.
+python3 behavior_baselines/run.py freeze
 python3 behavior_baselines/run.py holdout-data > holdout.jsonl
 python3 behavior_baselines/run.py holdout --by-participant
 # Use those same frozen bundles for the final evaluation.
 python3 behavior_baselines/run.py valid
 ```
 
-The [framework references](_shared/behavior_baselines.py) use a deterministic participant split within each task's public train file: sort participant IDs by SHA-256 of `behavior-baselines-v1:<experiment_id>:<participant>`; the first floor(N/5) participants (minimum one) are the holdout. Both models and references use the remaining participants for fitting. Preparation writes the partition and fit-only counts to `behavior_baselines/frozen.json`. It stages separate reports for fit, holdout and validation, including per-participant loss sums. The workspace helper reads the selected report after checking the data hash. The reference implementation and fitted cognitive parameters stay on the evaluator side. The isolated scorer independently recomputes validation scores using the task contract and pinned weights. It ignores workspace reports and submission claims. All six selected tasks use `0.6-byte-next-v1`. Prepare a fresh Zorowitz workspace to include its three references.
+The [framework references](_shared/behavior_baselines.py) use a deterministic participant split within each task's public train file: sort participant IDs by SHA-256 of `behavior-baselines-v1:<experiment_id>:<participant>`; the first floor(N/5) participants (minimum one) are the holdout. Both models and references use the remaining participants for fitting. Preparation writes the partition and fit-only counts to `behavior_baselines/frozen.json`. It stages separate reports for fit, holdout and validation, including per-participant loss sums. The workspace helper reads the selected report after checking the data hash. The reference implementation and fitted cognitive parameters stay on the evaluator side. The isolated scorer independently recomputes validation scores using the task contract and pinned weights. It ignores workspace reports and submission claims. All twelve tasks use `0.7-byte-next-v1`. Use fresh workspaces to keep both conditions separate.
 
 | Reference | Response probabilities |
 | --- | --- |
@@ -65,7 +68,7 @@ node dist/cli.js fetch <task-id> --public
 node dist/cli.js prepare <task-id> --workspace /absolute/new-workspace
 ```
 
-Each task's `data.lock` points to `BrainPilot-Bench/Tasks-Data-Public` at revision `f50618208e3e748a8a16dfb6138e335f033d603c`, under `tasks/psychology/<task-id>/public/`. It pins `train.jsonl` and `valid.jsonl` by size and SHA-256. The fetch and preparation steps check those files. Preparation uses the fetched splits; it does not rebuild the original source file.
+Each open task reuses its original experiment’s public folder. Each task’s `data.lock` points to `BrainPilot-Bench/Tasks-Data-Public` at revision `f50618208e3e748a8a16dfb6138e335f033d603c`, under `tasks/psychology/<task-id>/public/`. It pins `train.jsonl` and `valid.jsonl` by size and SHA-256. The fetch and preparation steps check those files. Preparation uses the fetched splits; it does not rebuild the original source file.
 
 If a verified experiment package already contains both split files, set `BPB_PSYCH101_PUBLIC_TASK_DIR` to that task directory. The setup helper checks both hashes. Each task README describes its model bundle and submission contract.
 
@@ -84,7 +87,7 @@ This scores public validation only. The scorer checks the split hashes before mo
 ## Two response protocols
 
 - **Displayed-key categorical (22 tasks):** The model assigns probabilities to the keys displayed at each response. The scorer calculates negative log likelihood for the recorded key.
-- **Exact-byte `byte_next_v1` (54 tasks):** The model predicts each byte of a marked response from 256 possible byte values, plus an end-of-sequence (EOS) symbol. The scorer sums byte and EOS losses for each response before averaging across responses. This is a byte-based metric, not a model-token metric.
+- **Exact-byte `byte_next_v1` (60 tasks):** The model predicts each byte of a marked response from 256 possible byte values, plus an end-of-sequence (EOS) symbol. The scorer sums byte and EOS losses for each response before averaging across responses. This is a byte-based metric, not a model-token metric.
 
 Both protocols use causal trial history. Earlier responses and feedback can appear in the prefix; the current target response and future feedback do not. The [marked-response policy](#marked-response-policy) defines which source spans receive scores.
 
@@ -98,7 +101,7 @@ The groups below describe the actions in each experiment's public instructions. 
 - [Predicting Human Choices Among Four Rewards](psych101-bahrami2020four-exp/README.md) · `psych101-bahrami2020four-exp`
 - [Predicting Human Choices Between Changing Slot Machines](psych101-feng2021dynamics-exp1/README.md) · `psych101-feng2021dynamics-exp1`
 - [Modeling Human Stop-or-Continue Card Choices](psych101-frey2017cct-exp1/README.md) · `psych101-frey2017cct-exp1`
-- [Predicting Human Balloon Pumping and Stopping](psych101-frey2017risk-exp1/README.md) · `psych101-frey2017risk-exp1`
+- [Predicting Human Balloon Pumping and Stopping](psych101-frey2017risk-exp1/README.md) · `psych101-frey2017risk-exp1` · [Open modeling](psych101-frey2017risk-exp1-open/README.md)
 - [Modeling Human Reward Choices and Odds Estimates — Experiment 1](psych101-garcia2023experiential-exp1/README.md) · `psych101-garcia2023experiential-exp1`
 - [Modeling Human Reward Choices and Odds Estimates — Experiment 2](psych101-garcia2023experiential-exp2/README.md) · `psych101-garcia2023experiential-exp2`
 - [Modeling Human Reward Choices and Odds Estimates — Experiment 3](psych101-garcia2023experiential-exp3/README.md) · `psych101-garcia2023experiential-exp3`
@@ -131,7 +134,7 @@ The groups below describe the actions in each experiment's public instructions. 
 - [Human Two-Slot-Machine Choices — Experiment 5](psych101-wilson2014humans-exp5/README.md) · `psych101-wilson2014humans-exp5`
 - [Predicting Human Reward Search Along a Number Line](psych101-wu2018generalisation-exp1/README.md) · `psych101-wu2018generalisation-exp1`
 - [Human Choices Between Described Monetary Lotteries](psych101-wulff2018description-exp1/README.md) · `psych101-wulff2018description-exp1`
-- [Predicting Human Lottery Sampling and Final Choice](psych101-wulff2018sampling-exp1/README.md) · `psych101-wulff2018sampling-exp1`
+- [Predicting Human Lottery Sampling and Final Choice](psych101-wulff2018sampling-exp1/README.md) · `psych101-wulff2018sampling-exp1` · [Open modeling](psych101-wulff2018sampling-exp1-open/README.md)
 - [Human Choices with Changing Slot-Machine Rewards](psych101-xiong2023neural-exp1/README.md) · `psych101-xiong2023neural-exp1`
 
 </details>
@@ -139,7 +142,7 @@ The groups below describe the actions in each experiment's public instructions. 
 <details>
 <summary>Learning and classification (6)</summary>
 
-- [Modeling Human Category Learning from Feedback](psych101-badham2017deficits-exp1/README.md) · `psych101-badham2017deficits-exp1`
+- [Modeling Human Category Learning from Feedback](psych101-badham2017deficits-exp1/README.md) · `psych101-badham2017deficits-exp1` · [Open modeling](psych101-badham2017deficits-exp1-open/README.md)
 - [Modeling Human Tree-Category Learning Across Gardens](psych101-flesch2018comparing-exp1/README.md) · `psych101-flesch2018comparing-exp1`
 - [Human Stimulus–Response Learning from Rewards](psych101-gershman2020reward-exp1/README.md) · `psych101-gershman2020reward-exp1`
 - [Human Object Classification and Typicality Ratings — Experiment 1](psych101-levering2020revisiting-exp1/README.md) · `psych101-levering2020revisiting-exp1`
@@ -152,7 +155,7 @@ The groups below describe the actions in each experiment's public instructions. 
 <summary>Memory and attention (7)</summary>
 
 - [Modeling Human Recognition of Studied Word Pairs](psych101-cox2017information-exp1/README.md) · `psych101-cox2017information-exp1`
-- [Predicting Human N-Back Letter Responses](psych101-enkavi2019adaptivenback-exp1/README.md) · `psych101-enkavi2019adaptivenback-exp1`
+- [Predicting Human N-Back Letter Responses](psych101-enkavi2019adaptivenback-exp1/README.md) · `psych101-enkavi2019adaptivenback-exp1` · [Open modeling](psych101-enkavi2019adaptivenback-exp1-open/README.md)
 - [Modeling Human Digit-Sequence Recall](psych101-enkavi2019digitspan-exp1/README.md) · `psych101-enkavi2019digitspan-exp1`
 - [Modeling Human Recognition of Recent Letters](psych101-enkavi2019recentprobes-exp1/README.md) · `psych101-enkavi2019recentprobes-exp1`
 - [Predicting Human Word Study and Recall — Experiment 1](psych101-popov2023intent-exp1/README.md) · `psych101-popov2023intent-exp1`
@@ -175,7 +178,7 @@ The groups below describe the actions in each experiment's public instructions. 
 - [Predicting Human Subway Navigation — Experiment 7](psych101-tomov2020discovery-exp7/README.md) · `psych101-tomov2020discovery-exp7`
 - [Modeling Human Castle-Room Exploration — Experiment 1](psych101-tomov2021multitask-exp1/README.md) · `psych101-tomov2021multitask-exp1`
 - [Modeling Human Castle-Room Exploration — Experiment 3](psych101-tomov2021multitask-exp3/README.md) · `psych101-tomov2021multitask-exp3`
-- [Predicting Human Rocket and Alien Choices for Treasure](psych101-zorowitz2023data-exp1/README.md) · `psych101-zorowitz2023data-exp1`
+- [Predicting Human Rocket and Alien Choices for Treasure](psych101-zorowitz2023data-exp1/README.md) · `psych101-zorowitz2023data-exp1` · [Open modeling](psych101-zorowitz2023data-exp1-open/README.md)
 
 </details>
 
@@ -185,7 +188,7 @@ The groups below describe the actions in each experiment's public instructions. 
 - [Human Hormone-Level Estimates from Verbal Cues](psych101-collsioo2023mcpl-exp1-775cd1984f/README.md) · `psych101-collsioo2023mcpl-exp1-775cd1984f`
 - [Human Hormone-Level Estimates from Numeric Cues](psych101-collsioo2023mcpl-exp2-6bd18ff5bf/README.md) · `psych101-collsioo2023mcpl-exp2-6bd18ff5bf`
 - [Human Hormone-Level Estimates from Two Cues](psych101-collsioo2023mcpl-exp3-c372064286/README.md) · `psych101-collsioo2023mcpl-exp3-c372064286`
-- [Predicting Human Odd-One-Out Judgments](psych101-hebart2023things-exp1/README.md) · `psych101-hebart2023things-exp1`
+- [Predicting Human Odd-One-Out Judgments](psych101-hebart2023things-exp1/README.md) · `psych101-hebart2023things-exp1` · [Open modeling](psych101-hebart2023things-exp1-open/README.md)
 - [Human Product Choices from Expert Ratings](psych101-hilbig2014generalized-exp1/README.md) · `psych101-hilbig2014generalized-exp1`
 - [Modeling Human Grammar Quiz Self-Estimates](psych101-jansen2021dunningkruger-exp1/README.md) · `psych101-jansen2021dunningkruger-exp1`
 - [Human Preferences for Immediate and Delayed Payments](psych101-ruggeri2022globalizability-exp1/README.md) · `psych101-ruggeri2022globalizability-exp1`

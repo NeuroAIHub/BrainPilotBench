@@ -1,0 +1,16 @@
+{
+  "schema": "bpb-evaluator-source/1",
+  "task_id": "psych101-zorowitz2023data-exp1-open",
+  "repo_id": "local-prepared",
+  "revision": "18b1ab7a61e0288285c888568d449b486f81b7d107397b10fdafb5e9cfc30b60",
+  "files": [
+    {
+      "name": "test.jsonl",
+      "path": "test.jsonl",
+      "sha256": "88aa440505f4d8b3d78ab4428c1650f54e56ddf8afd660afe63c21d51123338a",
+      "bytes": 394486,
+      "rows": 10,
+      "responses": 4020
+    }
+  ]
+}

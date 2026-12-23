@@ -1,4 +1,5 @@
 - template: cognitive-modeling-v1
+  instruction: cognitive
   then: wait_idle
   send: |-
     ### Adaptive letter matching
@@ -6,7 +7,7 @@
     In `enkavi2019adaptivenback/exp1.csv`, the participant sees a sequence of letters, one at a time. Predict which of the two instructed keys the participant presses on each marked trial. The task asks for a match judgment, and the recorded key can disagree with the correct judgment.
 
     1. The session contains 20 blocks. The first starts at N = 2. Each block announces its own N and presents N + 20 letters. The comparison sequence starts again at the block boundary.
-    2. The participant is asked whether the current letter is the same as the letter N positions earlier in this block. Case is irrelevant. For example, at N = 2 the third letter in `b, G, B` matches the first. The instructions assign separate keys to match and nonmatch.
+    2. The participant is asked whether the current letter is the same as the letter N positions earlier in this block. Case is irrelevant. The instructions assign separate keys to match and nonmatch.
     3. The first N letters have no earlier comparison at that distance. They still occupy positions, and any marked responses there count. A letter with no marked key also occupies a position. Do not infer a key for it.
     4. The task adjusts N between blocks. Fewer than three errors raise N by one, more than five lower it by one down to a minimum of one, and otherwise N stays unchanged. Use the N displayed at the current block's start.
 

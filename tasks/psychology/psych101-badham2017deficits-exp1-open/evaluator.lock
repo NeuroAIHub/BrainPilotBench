@@ -1,0 +1,16 @@
+{
+  "schema": "bpb-evaluator-source/1",
+  "task_id": "psych101-badham2017deficits-exp1-open",
+  "repo_id": "local-prepared",
+  "revision": "18b1ab7a61e0288285c888568d449b486f81b7d107397b10fdafb5e9cfc30b60",
+  "files": [
+    {
+      "name": "test.jsonl",
+      "path": "test.jsonl",
+      "sha256": "b4dba23d5f67c31d50507a8220c17710d0a21627b09cf14dcee587c157d6068a",
+      "bytes": 283208,
+      "rows": 10,
+      "responses": 3664
+    }
+  ]
+}

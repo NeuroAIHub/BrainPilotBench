@@ -1,0 +1,16 @@
+{
+  "schema": "bpb-evaluator-source/1",
+  "task_id": "psych101-hebart2023things-exp1-open",
+  "repo_id": "local-prepared",
+  "revision": "18b1ab7a61e0288285c888568d449b486f81b7d107397b10fdafb5e9cfc30b60",
+  "files": [
+    {
+      "name": "test.jsonl",
+      "path": "test.jsonl",
+      "sha256": "a8010d481498f98ffced84d324cf86dd8bf4a77a11ea1d7435a04d513588d7e4",
+      "bytes": 15991837,
+      "rows": 1218,
+      "responses": 265640
+    }
+  ]
+}

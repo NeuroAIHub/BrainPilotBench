@@ -8,6 +8,8 @@ Participants pump a balloon for points or stop to collect the accumulated points
 > **Agent benchmark results: not yet available.**
 > A task-level reference pipeline is not an accepted Agent result or an official Test score.
 
+**Cognitive modeling** · Develop a non-neural cognitive model. The [open task](../psych101-frey2017risk-exp1-open/README.md) uses the same data and scoring rules.
+
 ## Task at a glance
 
 | Field | Details |

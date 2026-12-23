@@ -1,4 +1,5 @@
 - template: cognitive-modeling-v1
+  instruction: cognitive
   then: wait_idle
   send: |-
     ### Choosing the odd object in a triplet
@@ -7,6 +8,6 @@
 
     1. In the original online study, a participant viewed three object photographs side by side and clicked one object. A new triplet followed. A session contained 20 judgments and a participant could complete multiple sessions.
     2. Psych-101 represents the photographs with object names and the click with a letter key. The introduction lists the three keys. Each trial pairs them with three names, all visible before the response. Read each complete name, including spaces and punctuation. The images and mouse coordinates are unavailable.
-    3. Each marked response selects exactly one object from the current triplet. For example, if the display assigns `R` to a garden hose, `V` to a lantern and `P` to a paper clip, the possible responses are `R`, `V` and `P`. Read the assignments again on the next trial.
+    3. Each marked response selects exactly one object from the current triplet. Predict one of the three keys assigned on this trial. Read the assignments again on the next trial.
 
     There is no correctness signal, reward or group vote after the choice. Earlier selections belong to the current participant's history. A transcript can extend beyond 20 judgments. Score all marked trials in the row.

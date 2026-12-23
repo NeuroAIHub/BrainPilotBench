@@ -1,6 +1,5 @@
 """Owner-only Psych-101 Test adapter for the Bench frozen-submission protocol."""
 import argparse
-import csv
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,7 @@ import sysconfig
 SHARED = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SHARED.parents[1] / "_shared" / "evaluator"), str(SHARED)]
 from score import START, END, task_version, verify_freeze
-from prepare_public import cached_published_splits
+from prepare_public import cached_published_splits, panel_sources
 from score_isolated import IMMUTABLE_IMAGE, Worker, score_split
 
 
@@ -39,10 +38,8 @@ class LinuxWorker(Worker):
 
 
 def evaluate(task, artifacts, data, frozen):
-    with (SHARED.parent / "six-domain-selection.csv").open() as stream:
-        panel = {row["task_id"] for row in csv.DictReader(stream)}
-    if (len(panel) != 6 or task.parent != SHARED.parent or task.name not in panel or task.is_symlink()
-            or task_version(task) != "0.6-byte-next-v1" or artifacts.name != "artifacts"):
+    if (task.parent != SHARED.parent or task.name not in panel_sources() or task.is_symlink()
+            or task_version(task) != "0.7-byte-next-v1" or artifacts.name != "artifacts"):
         raise ValueError("unsupported Test task")
     files = verify_freeze(task.name, artifacts, frozen, task_version(task))
     lock = json.loads((task / "evaluator.lock").read_text())

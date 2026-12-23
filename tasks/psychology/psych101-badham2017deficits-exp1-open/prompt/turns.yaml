@@ -1,0 +1,13 @@
+- template: cognitive-modeling-v1
+  instruction: open
+  then: wait_idle
+  send: |-
+    ### Learning to classify geometric objects
+
+    In `badham2017deficits/exp1.csv`, participants complete four successive classification problems. Predict the category key the participant presses for the object currently on screen, including the first judgment under each new rule.
+
+    1. The objects vary in size (big or small), color (black or white) and shape (square or triangle). All eight combinations occur. The participant sees one object per trial and chooses between the two category labels introduced at the start.
+    2. Each problem has a fixed assignment of objects to categories. The assignment is initially undisclosed. After the participant presses a key, the correct category is revealed, even when the participant chose the other category. Both the actual response and this feedback are available on later trials.
+    3. In the study, each block presented the eight objects twice in varying order. A problem ran for up to six blocks of 16 trials and could end early after two consecutive perfect blocks. The transcript marks a new problem explicitly. The same object can have a different correct category in the next problem.
+
+    Use the current object's description and the history available before its key press. The text following that press gives the answer for feedback. Do not substitute it for the participant's choice or generate trials after a problem ends.

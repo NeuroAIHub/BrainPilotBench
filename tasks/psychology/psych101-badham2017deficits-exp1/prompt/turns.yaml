@@ -1,4 +1,5 @@
 - template: cognitive-modeling-v1
+  instruction: cognitive
   then: wait_idle
   send: |-
     ### Learning to classify geometric objects

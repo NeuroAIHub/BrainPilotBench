@@ -2,13 +2,13 @@
 
 ## Current unified layout
 
-The v1 collection has 118 runnable tasks. Public HF data cover 117 tasks, including the six mouse tasks.
+The v1 collection has 124 runnable tasks. Public HF data cover 123 tasks, including the six mouse tasks.
 H1 uses original-source access under its Data Use Agreement.
 The [mouse delivery record](../reports/mouse-hf-20261027/publication.json) records the five-task mirror increment.
 The [SAM2Mice guide](sam2mice-tracking-preparation.md) describes its hosted downloads, source reconstruction and isolated scoring workflow.
 Its [publication record](../reports/sam2mice-hf-20261103/publication.json) binds 49 public files and 13 separate evaluator files to verified HF revisions.
 
-The unified layout uses `tasks/<category>/<task-id>/public/`.
+The unified layout uses `tasks/<category>/<task-id>/public/`. Each Psych-101 `-open` task reuses the published folder of its paired experiment, giving 123 tasks access through 117 folders.
 Each task's `data.lock` pins its own immutable revision, sizes and SHA-256 values.
 
 ## Unified layout snapshot — 2026-10-15

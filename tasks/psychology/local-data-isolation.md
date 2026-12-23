@@ -76,7 +76,7 @@ The original public task workflow still prepares train and valid together. The f
 
 ## Private Test scoring
 
-The [six selected tasks](six-domain-selection.csv) use the Bench owner commands. Keep the Agent and owner in separate environments. For Bench-launched command Agents use `--isolation docker --network none`. A manual or remote Agent needs its own restricted runtime. On this host use the separate training identity and Fit view above, restrict network access independently, and stop the Agent before handing a completed bundle to the owner. A shell running as the owner or root can read owner files.
+The [six selected experiments](six-domain-selection.csv) each have two task IDs. Stage source splits once under each original ID. Use the Bench owner commands for both conditions with separate destination directories for the task-specific evaluator receipts, including the `-open` suffix for the open task. Keep the Agent and owner in separate environments. For Bench-launched command Agents use `--isolation docker --network none`. A manual or remote Agent needs its own restricted runtime. On this host use the separate training identity and Fit view above, restrict network access independently, and stop the Agent before handing a completed bundle to the owner. A shell running as the owner or root can read owner files.
 
 Use a trusted checkout, a trusted Python 3.11–3.13 interpreter and a completed bundle in owner storage. Keep this storage outside the repository and all Agent mounts. The owner needs the verified public cache for Fit references. No Agent-supplied baseline files are used. For each task, use its own evaluator directory. The example reuses `owner` and `dataset` from [Owner dataset](#owner-dataset).
 
@@ -89,7 +89,7 @@ node dist/cli.js prepare-evaluator "$id" --psych101-splits "$dataset" \
   --evaluator-root "$evaluation"
 ```
 
-Only the file at `$dataset/$id/test.jsonl` is imported. Its size and SHA-256 must match `data.lock` and `evaluator.lock`. The data revision identifies the original source file by SHA-256. The local import needs neither Test network access nor an HF token. An existing evaluator must have a complete matching receipt. Use a fresh directory if preparation was interrupted.
+Both task IDs import the same `$dataset/<original-id>/test.jsonl` file. Its size and SHA-256 must match `data.lock` and `evaluator.lock`. The data revision identifies the original source file by SHA-256. The local import needs neither Test network access nor an HF token. An existing evaluator must have a complete matching receipt. Use a fresh directory if preparation was interrupted.
 
 For Docker, [build the inference image](README.md#run-public-scoring) and use its immutable ID.
 
@@ -98,7 +98,7 @@ node dist/cli.js score "$bundle" --private --evaluator-root "$evaluation" \
   --isolation docker --inference-image "$IMAGE_ID" --python "$(command -v python3)"
 ```
 
-On Linux x86-64 without Docker, the six tasks also support the following explicit inference mode. The trusted owner launcher needs root with chroot, capability and UID/GID drop permissions, and `libseccomp.so.2`. Submitted models must use the Python standard library. The worker starts with a clean environment, enters a read-only filesystem containing the staged model files and standard library, drops privileges and installs a syscall allowlist before loading the model. No network, process creation or host filesystem mounts are available. The worker shares the host kernel. If isolation cannot be established the score fails. This option applies to inference only.
+On Linux x86-64 without Docker, all twelve tasks also support the following explicit inference mode. The trusted owner launcher needs root with chroot, capability and UID/GID drop permissions, and `libseccomp.so.2`. Submitted models must use the Python standard library. The worker starts with a clean environment, enters a read-only filesystem containing the staged model files and standard library, drops privileges and installs a syscall allowlist before loading the model. No network, process creation or host filesystem mounts are available. The worker shares the host kernel. If isolation cannot be established the score fails. This option applies to inference only.
 
 ```sh
 node dist/cli.js score "$bundle" --private --evaluator-root "$evaluation" \
