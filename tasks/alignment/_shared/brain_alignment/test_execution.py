@@ -1,0 +1,260 @@
+"""Exercise the public runner in isolation using only synthetic activations and a fake Messages service."""
+
+import io
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from . import broker, grading, official, release, runner, wire
+from . import test_runtime as fixture
+
+
+def temporary_settings(root, model, harness):
+    exchange = root / "exchange"
+    runtime = root / "runtime"
+    for d in (exchange, runtime):
+        d.mkdir(mode=0o700)
+    key = root / "operator.key"
+    key.write_bytes(os.urandom(32))
+    key.chmod(0o600)
+    return SimpleNamespace(
+        model=model,
+        harness=harness,
+        exchange=exchange,
+        runtime=runtime,
+        key_file=key,
+        retries=1,
+        dev_sha256="a" * 64,
+        owner_sha256="b" * 64,
+    )
+
+
+def local(a):
+    out = io.StringIO()
+    with redirect_stdout(out):
+        release.local(a)
+    a.run_id = out.getvalue().strip()
+    return wire.registration(a.exchange, a.run_id, wire.key_bytes(a.key_file), release.metadata())
+
+
+class Files(unittest.TestCase):
+    def test_export_and_local_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            a = temporary_settings(root, "alexnet", "codex")
+            folder, ticket = local(a)
+            release.export(root / "bundle")
+            info = wire.load(root / "bundle/release.json")
+            self.assertEqual(len(info["tasks"]), 12)
+            for k, v in {
+                "release_sha256": "0" * 64,
+                "prompt": "other",
+                "target": "gpt2",
+                "task": "fixed-layer",
+                "profile": {},
+                "development_manifest": "x",
+                "attempts": [],
+            }.items():
+                with self.subTest(field=k), self.assertRaises(ValueError):
+                    wire.verify(dict(ticket, **{k: v}), info, a.run_id)
+            with self.assertRaises(ValueError):
+                wire.verify(ticket, info, "run-111111111111")
+            file = folder / "registration.json"
+            doc = wire.load(file)
+            doc["body"]["owner_manifest"] = "e" * 64
+            wire.put(file, doc, replace=True)
+            with self.assertRaises(ValueError):
+                runner.start(a)
+            self.assertFalse((folder / a.run_id).exists())
+
+    def test_spent_registration_and_unknown_grade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = temporary_settings(Path(tmp).resolve(), "distilgpt2", "codex")
+            folder, ticket = local(a)
+            marker = folder / a.run_id
+            marker.mkdir(mode=0o700)
+            with self.assertRaises(ValueError):
+                runner.start(a)
+            binding = wire.binding(ticket, ticket["attempts"][0])
+            key = wire.key_bytes(a.key_file)
+            self.assertEqual(grading.begin(marker, binding, key), 1)
+            with self.assertRaises(ValueError):
+                grading.begin(marker, binding, key)
+
+    def test_version_and_policy_tampering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = temporary_settings(Path(tmp).resolve(), "alexnet", "codex")
+            folder, ticket = local(a)
+            with (
+                patch.object(
+                    release, "metadata", return_value=dict(release.metadata(), runtime_sha256="0" * 64)
+                ),
+                patch.object(runner, "metadata", release.metadata),
+            ):
+                with self.assertRaisesRegex(ValueError, "release"):
+                    runner.start(a)
+            with self.assertRaises(ValueError):
+                wire.receive(folder / "registration.json", "registration", os.urandom(32))
+            with (
+                patch.object(runner.subprocess, "check_output", return_value="codex-cli 0.0.0"),
+                self.assertRaisesRegex(ValueError, "version"),
+            ):
+                runner.verify_version("codex", ticket["profile"])
+            self.assertEqual(list(a.runtime.iterdir()), [])
+
+    def test_exit_precedence(self):
+        for kind in ("completed", "deadline", "local", "upstream"):
+            self.assertEqual(runner.decision(True, kind), "SEALED")
+        self.assertEqual(runner.decision(False, "completed", True), "INVALID")
+        self.assertEqual(runner.decision(False, "completed"), "STOPPED")
+        self.assertEqual(runner.decision(False, "local"), "INFRA")
+        self.assertEqual(runner.decision(False, "deadline"), "DEADLINE")
+        self.assertEqual(runner.decision(False, "upstream"), "INTERRUPTED")
+
+
+def simulate(a, case):
+    """Only this test module substitutes the provider. Real launcher, broker and isolated lab."""
+    sequence = iter([-1, 0, 1, 2] if case == "interruption" else [0, 1, 2])
+
+    def fake_service(request):
+        n = next(sequence)
+        if n == -1:
+            broker.check_status(503)
+        if n == 2 and case == "late":
+            broker.check_status(503)
+        msg = broker.fake(n, request, "" if a.harness == "codex" else "mcp__lab__")
+        if n == 1:
+            block = msg["content"][0]
+            block["input"]["source"] = fixture.SOURCE
+            if case == "stop":
+                # A last message containing source is still not a submission.
+                msg.update(content=[dict(type="text", text=fixture.SOURCE)], stop_reason="end_turn")
+            if case == "invalid":
+                block["input"]["source"] = fixture.SOURCE.replace(
+                    "return layers[ref]", "return layers[ref]+len(layers[ref])"
+                )
+        return msg
+
+    with (
+        patch.object(broker, "upstream", fake_service),
+        patch.object(broker, "credentials"),
+        patch.object(
+            broker.http.client.HTTPSConnection,
+            "connect",
+            side_effect=AssertionError("no external service"),
+        ),
+    ):
+        return runner.start(a)
+
+
+@unittest.skipUnless(
+    all(os.environ.get(k) for k in ("ALIGNMENT_TEST_UIDS", "CODEX_BIN", "CLAUDE_BIN")),
+    "requires both local CLIs and two dedicated sandbox UIDs",
+)
+class CliTest(unittest.TestCase):
+    def exercise(self, harness, model, case):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            a = temporary_settings(root, model, harness)
+            a.uid, grade_uid = map(int, os.environ["ALIGNMENT_TEST_UIDS"].split(","))
+            a.cli = Path(os.environ["CODEX_BIN" if harness == "codex" else "CLAUDE_BIN"])
+            a.data = root / "dev"
+            a.manifest = root / "dev.json"
+            a.dev_sha256, a.owner_sha256 = fixture.fixture(root, model)
+            folder, ticket = local(a)
+            outcome = simulate(a, case)
+            with self.assertRaises(ValueError):
+                runner.start(a)
+            index = int(case == "interruption")
+            self.assertEqual(len(list(a.runtime.iterdir())), 1 + index)
+            if index:
+                self.assertEqual(
+                    wire.load(a.runtime / a.run_id / "session.json")["decision"], "INTERRUPTED"
+                )
+            ref = ticket["attempts"][index]
+            rid = ref["run_id"]
+            d = a.runtime / rid
+            session = wire.load(d / "session.json")
+            if case == "stop":
+                self.assertEqual(outcome, "STOPPED")
+                self.assertFalse((d / "episode/seal.json").exists())
+                return
+            self.assertEqual(outcome, "SEALED")
+            a.uid = grade_uid
+            a.data = root / "owner"
+            a.manifest = root / "owner.json"
+            a.assemblies = root
+            a.sha256 = a.owner_sha256
+            a.run = d / "episode"
+            a.out = d / "grade.json"
+            a.authorize_seal = "f" * 64
+            with self.assertRaises(ValueError):
+                grading.evaluate(a)
+            a.authorize_seal = session["seal_sha256"]
+            if case == "late":
+                with patch.object(official, "measure", side_effect=RuntimeError("environment")):
+                    with self.assertRaises(RuntimeError):
+                        grading.evaluate(a)
+                self.assertFalse((folder / rid / "score.json").exists())
+            with patch.object(official, "measure", return_value=(0.05, 0.1)):
+                with redirect_stdout(io.StringIO()):
+                    status = grading.evaluate(a)
+                self.assertEqual(status, "AGENT_FAIL" if case == "invalid" else "PASS")
+            receipt = wire.bound(
+                folder / rid / "score.json",
+                "score",
+                wire.binding(ticket, ref),
+                wire.key_bytes(a.key_file),
+            )
+            self.assertEqual(receipt["status"], status)
+            with self.assertRaises(ValueError):
+                grading.evaluate(a)
+
+    def test_original_serve_and_grade_contract(self):
+        from .session import Lab
+
+        u, v = map(int, os.environ["ALIGNMENT_TEST_UIDS"].split(","))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            model = "distilgpt2"
+            dev, owner = fixture.fixture(root, model)
+            lab = Lab.create(root / "session", model, u, root / "dev", root / "dev.json", dev)
+            self.assertEqual(lab.execute("submit", dict(source=fixture.SOURCE, report="baseline"))[0], 0)
+            a = SimpleNamespace(
+                exchange=None,
+                key_file=None,
+                run_id=None,
+                authorize_seal=None,
+                run=lab.root,
+                uid=v,
+                data=root / "owner",
+                manifest=root / "owner.json",
+                sha256=owner,
+                assemblies=root,
+                out=root / "first.json",
+            )
+            with (
+                patch.object(official, "measure", return_value=(0.1, 0.05)),
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(grading.evaluate(a), "PASS")
+                a.out = root / "renamed.json"
+                with self.assertRaises(ValueError):
+                    grading.evaluate(a)
+
+    def test_both_clients_retry_and_grade(self):
+        self.exercise("codex", "distilgpt2", "interruption")
+        self.exercise("claude-code", "alexnet", "interruption")
+
+    def test_voluntary_stop(self):
+        self.exercise("claude-code", "alexnet", "stop")
+
+    def test_invalid_after_sealing(self):
+        self.exercise("codex", "distilgpt2", "invalid")
+
+    def test_seal_survives_disconnect(self):
+        self.exercise("codex", "distilgpt2", "late")
