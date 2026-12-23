@@ -1,4 +1,8 @@
-# Brain-Score tasks
+# Brain-Score Alignment
+
+The [iterative research task](brain-score-alignment.md) covers six language and six vision networks. Each agent can test and revise its representation before one sealed submission. The guide includes the portable development lab, independent grading and offline tests.
+
+## Earlier task collections
 
 The [two research pilots](research-pilots.md) use one experiment submission and two independent graders. Their [frozen comparison panel](panel-v1.json) covers 12 representative language and vision models.
 
