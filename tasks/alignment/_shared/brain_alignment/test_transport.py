@@ -1,0 +1,72 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from . import broker, runner
+
+
+class Adapter(unittest.TestCase):
+    def test_status(self):
+        broker.check_status(200)
+        for status in (408, 429, 500, 502, 503, 504, 529):
+            with self.assertRaises(broker.Interruption):
+                broker.check_status(status)
+        for status in (400, 401, 403, 404, 409, 422):
+            with self.assertRaises(ValueError):
+                broker.check_status(status)
+        for url in ("http://example.org", "https://user@example.org", "https://example.org/?key=x"):
+            with patch.dict("os.environ", DEEPSEEK_API_URL=url, DEEPSEEK_API_KEY="dummy"):
+                with self.assertRaises(ValueError):
+                    broker.credentials()
+
+    def test_rejects_tools_outside_the_alignment_lab(self):
+        req = dict(model=broker.MODEL, input=[dict(role="user", content="task")])
+        for name in ("mcp__fit__python", "mcp__fit__write_file", "shell"):
+            with self.subTest(name=name), self.assertRaises(broker.tr.ProtocolError):
+                broker.tr.translate_request(
+                    dict(req, tools=[dict(type="function", name=name, parameters={})]),
+                    allowed_tools=frozenset(broker.NAMES),
+                )
+
+    def test_malformed_arguments(self):
+        for args in (None, "null", "[]", [], True, "{", '{"x":1,"x":2}'):
+            self.assertEqual(broker.arguments(args), {})
+        self.assertEqual(broker.arguments('{"code":"pass"}'), dict(code="pass"))
+        self.assertEqual(set(broker.NAMES), {"run_python", "submit"})
+
+    def test_multiple_responses_and_null_input(self):
+        tools = [dict(type="function", name=n, parameters={"type": "object"}) for n in broker.NAMES]
+        req = dict(
+            model=broker.MODEL,
+            input=[dict(role="user", content="task")],
+            tools=tools,
+            max_output_tokens=None,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            b = broker.Broker(folder, "codex", "task", [], None, True)
+            self.addCleanup(b.server_close)
+            self.addCleanup(b.shutdown)
+
+            def reply(n, native, prefix):
+                return dict(
+                    type="message",
+                    model=broker.MODEL,
+                    id=str(n),
+                    content=[dict(type="tool_use", id="x", name="run_python", input=None)],
+                    role="assistant",
+                    stop_reason="tool_use",
+                    usage=dict(input_tokens=12, output_tokens=23000),
+                )
+
+            with patch.object(broker, "fake", reply):
+                for _ in range(3):
+                    _, message = b.process(req)
+                    self.assertEqual(json.loads(message)["output"][0]["arguments"], "{}")
+                self.assertEqual(runner.usage(folder)["token_counts"]["output_tokens"], 69000)
+                rows = list(map(json.loads, (folder / "transport.jsonl").read_text().splitlines()))
+                self.assertEqual([r["max_tokens"] for r in rows if r["event"] == "request"], [32768] * 3)
+                with self.assertRaises(ValueError):
+                    b.process(dict(req, input=[dict(role="user", content="changed")]))

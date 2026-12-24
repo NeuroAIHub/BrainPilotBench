@@ -1,0 +1,3 @@
+-r requirements-readout.txt
+scikit-learn==1.5.2
+psutil==7.2.2
