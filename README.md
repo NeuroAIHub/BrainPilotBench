@@ -30,7 +30,7 @@ Each task provides a research question, data access, an environment, a submissio
 
 ## Project news
 
-- **December 2026.** [Six Psych-101 experiments](tasks/psychology/panel-prompts.md) now have paired cognitive and open modeling tasks. The two conditions share data and grading.
+- **December 2026.** [Six Psych-101 experiments](tasks/psychology/panel-prompts.md) now have paired cognitive and open modeling tasks. The two conditions share data and grading. The six new tasks bring the v1 collection to 124 tasks and the development catalog to 136 runnable tasks including Brain-Score.
 - **v1 collection · October–November 2026.** The expansion adds 114 tasks across EEG, psychology, mouse behavior, MRI, connectomics, and invasive recordings. Together with four retained v0 tasks, the collection contains 118 tasks across seven categories. The update includes unified public downloads and separate private evaluation workflows. See the [task suite](#task-suite).
 - **July 2026.** BrainPilotBench-v0 became open source with four neuroscience tasks and an agent-independent evaluation framework. Its [reference results](#brainpilotbench-v0-results) remain available.
 
@@ -64,7 +64,7 @@ Each task provides a research question, data access, an environment, a submissio
 Individual task READMEs specify the splits, metrics, and validation evidence.
 FALCON-derived tasks use BrainPilotBench splits and report adapted-protocol scores.
 The [collection guide](docs/shared-task-collection.md) documents reference checks, retained protocols, and candidates excluded from the runnable count.
-The [catalog](tasks/catalog.json) lists task IDs and availability. Alongside the 124 tasks above, the development catalog includes ten [Brain-Score layer-selection tasks](tasks/alignment/README.md) and two [research pilots with independent reproduction and held-out research scores](tasks/alignment/research-pilots.md), for 136 runnable tasks in total.
+The [catalog](tasks/catalog.json) lists task IDs and availability. This development branch adds ten [Brain-Score layer-selection tasks](tasks/alignment/README.md) and two [research pilots with independent reproduction and held-out research scores](tasks/alignment/research-pilots.md) after the 118-task v1 snapshot.
 The Brain-Score research participant archive is planned for Hugging Face. Until publication, obtain it from the benchmark operator. See [running Brain-Score on another machine](tasks/alignment/README.md#running-on-another-machine) for the participant and evaluator workflows.
 
 ### v1 data access

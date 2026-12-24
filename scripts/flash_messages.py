@@ -1,4 +1,8 @@
-"""Responses to Messages conversion for the isolated Psych-101 Fit tool."""
+"""Flash Messages and Responses conversion shared by isolated Bench clients.
+
+Callers specify their own allowed tools for every request and keep reasoning
+state for a single session. This module has no access to workspaces or API keys.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +15,6 @@ import uuid
 MODEL = "deepseek-v4.1-flash"
 RETURNED_MODELS = frozenset((MODEL,))
 MAX_OUTPUT = 32768
-ALLOWED_TOOLS = frozenset(("mcp__fit__python", "mcp__fit__write_file", "mcp__fit__read_file"))
 NAME = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 CALL_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")
 
@@ -52,13 +55,19 @@ def text_content(content):
             # Local rendered images only; never resolve arbitrary external image URLs.
             value = item.get("image_url")
             value = value.get("url") if isinstance(value, dict) else value
-            if not isinstance(value, str) or not value.startswith("data:image/") or ";base64," not in value:
+            if (
+                not isinstance(value, str)
+                or not value.startswith("data:image/")
+                or ";base64," not in value
+            ):
                 raise ProtocolError("external image refused")
             header, data = value.split(";base64,", 1)
             mime = header[5:]
             if mime not in ("image/png", "image/jpeg", "image/webp", "image/gif"):
                 raise ProtocolError("image format")
-            blocks.append({"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}})
+            blocks.append(
+                {"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}}
+            )
         elif kind in ("refusal",) and isinstance(item.get("refusal"), str):
             blocks.append({"type": "text", "text": item["refusal"]})
         else:
@@ -66,7 +75,7 @@ def text_content(content):
     return blocks
 
 
-def translate_request(request, reasoning_cache=None):
+def translate_request(request, reasoning_cache=None, *, allowed_tools):
     if not isinstance(request, dict) or request.get("model") != MODEL:
         raise ProtocolError("unapproved model")
     if request.get("previous_response_id") or request.get("conversation") or request.get("background"):
@@ -85,7 +94,7 @@ def translate_request(request, reasoning_cache=None):
         if (
             not isinstance(name, str)
             or not NAME.fullmatch(name)
-            or name not in ALLOWED_TOOLS
+            or name not in allowed_tools
             or name in tool_kinds
         ):
             raise ProtocolError("tool not allowlisted")
@@ -291,12 +300,19 @@ def response_from_message(message, tool_kinds, reasoning_cache=None):
     usage = message.get("usage", {})
     counts = {
         k: usage.get(k, 0)
-        for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+        for k in (
+            "input_tokens",
+            "output_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+        )
     }
     if any(type(v) is not int or v < 0 for v in counts.values()):
         raise ProtocolError("invalid provider usage")
     inputs = (
-        counts["input_tokens"] + counts["cache_read_input_tokens"] + counts["cache_creation_input_tokens"]
+        counts["input_tokens"]
+        + counts["cache_read_input_tokens"]
+        + counts["cache_creation_input_tokens"]
     )
     outputs = counts["output_tokens"]
     stop = message.get("stop_reason")
@@ -401,3 +417,42 @@ def stream_events(response):
         yield emit("response.output_item.done", output_index=index, item=item)
     # Codex consumes the response.completed envelope; status still records truncation.
     yield emit("response.completed", response=response)
+
+
+def sse(message):
+    """Convert a non-streamed Messages response into an equivalent local SSE stream."""
+
+    def emit(kind, **fields):
+        payload = json.dumps(dict(type=kind, **fields), ensure_ascii=False)
+        return f"event: {kind}\ndata: {payload}\n\n".encode()
+
+    yield emit(
+        "message_start",
+        message=dict(
+            message, content=[], stop_reason=None, usage=dict(message["usage"], output_tokens=0)
+        ),
+    )
+    for i, block in enumerate(message["content"]):
+        kind = block["type"]
+        if kind == "tool_use":
+            start = dict(block, input={})
+            parts = [dict(type="input_json_delta", partial_json=json.dumps(block["input"]))]
+        elif kind in ("text", "thinking"):
+            start = {"type": kind, kind: ""}
+            parts = [{"type": kind + "_delta", kind: block[kind]}]
+            if "signature" in block:
+                parts.append(dict(type="signature_delta", signature=block["signature"]))
+        elif kind == "redacted_thinking":
+            start, parts = block, []
+        else:
+            raise ValueError("Unsupported Messages content block")
+        yield emit("content_block_start", index=i, content_block=start)
+        for delta in parts:
+            yield emit("content_block_delta", index=i, delta=delta)
+        yield emit("content_block_stop", index=i)
+    yield emit(
+        "message_delta",
+        delta=dict(stop_reason=message["stop_reason"], stop_sequence=None),
+        usage=message["usage"],
+    )
+    yield emit("message_stop")

@@ -6,6 +6,7 @@ loopback token. Preserve the CLI stream verbatim, outside the checkout.
 
 import contextlib
 import http.server
+from functools import cache
 import importlib.util
 import json
 import os
@@ -24,13 +25,14 @@ from scripts.psych101_transport import provider
 from scripts.psych101_fit import SESSION_SECONDS, remaining
 
 TOOL = "mcp__fit__python"
-TOOLS = {TOOL, "mcp__fit__write_file", "mcp__fit__read_file"}
+TOOLS = frozenset((TOOL, "mcp__fit__write_file", "mcp__fit__read_file"))
 LIMIT = 16 * 1024 * 1024
-TRANSLATOR_SHA = "e1938175facf443b5e8dc60100ad07523e945f2b9a1989ead434e51e3f7492b3"
+TRANSLATOR_SHA = "00c60830bb10f6594062156933d180c85196516506bd0de43744e94f56c415cb"
 
 
+@cache
 def translator():
-    path = Path(__file__).resolve().parent / "psych101_runtime" / "translator.py"
+    path = Path(__file__).resolve().parent / "flash_messages.py"
     need(
         path.resolve() == path and sha(path.read_bytes()) == TRANSLATOR_SHA,
         "请指定已核对的 Responses 转换器",
@@ -38,45 +40,8 @@ def translator():
     spec = importlib.util.spec_from_file_location("flash_translation", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    need(module.ALLOWED_TOOLS == TOOLS, "Unexpected translator tools")
+    need(module.MODEL == MODEL, "Unexpected translator model")
     return module
-
-
-def sse(message):
-    """Convert a non-streamed Messages response into an equivalent local SSE stream."""
-
-    def emit(kind, **fields):
-        payload = json.dumps(dict(type=kind, **fields), ensure_ascii=False)
-        return f"event: {kind}\ndata: {payload}\n\n".encode()
-
-    yield emit(
-        "message_start",
-        message=dict(message, content=[], stop_reason=None, usage=dict(message["usage"], output_tokens=0)),
-    )
-    for i, block in enumerate(message["content"]):
-        kind = block["type"]
-        if kind == "tool_use":
-            start = dict(block, input={})
-            parts = [dict(type="input_json_delta", partial_json=json.dumps(block["input"]))]
-        elif kind in ("text", "thinking"):
-            start = {"type": kind, kind: ""}
-            parts = [{"type": kind + "_delta", kind: block[kind]}]
-            if "signature" in block:
-                parts.append(dict(type="signature_delta", signature=block["signature"]))
-        elif kind == "redacted_thinking":
-            start, parts = block, []
-        else:
-            raise ValueError("不支持的响应类型")
-        yield emit("content_block_start", index=i, content_block=start)
-        for delta in parts:
-            yield emit("content_block_delta", index=i, delta=delta)
-        yield emit("content_block_stop", index=i)
-    yield emit(
-        "message_delta",
-        delta=dict(stop_reason=message["stop_reason"], stop_sequence=None),
-        usage=message["usage"],
-    )
-    yield emit("message_stop")
 
 
 def texts(messages):
@@ -122,7 +87,7 @@ class Bridge(http.server.HTTPServer):
                     need(item["name"] in TOOLS, "Unexpected tool call")
                 history.append(item)
             native, kinds = self.translation.translate_request(
-                dict(request, tools=allowed, input=history), self.cache
+                dict(request, tools=allowed, input=history), self.cache, allowed_tools=TOOLS
             )
         else:
             native = dict(request, stream=False)
@@ -161,7 +126,7 @@ class Bridge(http.server.HTTPServer):
                 if item.get("type") == "function_call" and item["name"] in TOOLS:
                     item.update(namespace="mcp__fit", name=item["name"].removeprefix("mcp__fit__"))
         if request.get("stream"):
-            stream = self.translation.stream_events if self.translation else sse
+            stream = self.translation.stream_events if self.translation else translator().sse
             return "text/event-stream", b"".join(stream(message))
         return "application/json", json.dumps(message).encode()
 

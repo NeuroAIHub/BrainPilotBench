@@ -1,6 +1,6 @@
 # Psych-101 workspace runs
 
-The [Bench runner](../psych101_run.py) supports the six [paired experiments](../../tasks/psychology/six-domain-selection.csv). The two Flash profiles use the same files, Fit tool, clock, scoring code and participant splits. The cognitive and open conditions use their existing task IDs. The grader computes behavior scores independently of the modeling family.
+The [Bench runner](../psych101_run.py) supports the six [paired experiments](../../tasks/psychology/six-domain-selection.csv). Both clients use the [shared protocol converter](../flash_messages.py) with an explicit workspace tool allowlist. The two Flash profiles use the same files, Fit tool, clock, scoring code and participant splits. The cognitive and open conditions use their existing task IDs. The grader computes behavior scores independently of the modeling family.
 
 ## Agent workspace
 

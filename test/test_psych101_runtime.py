@@ -88,14 +88,18 @@ class Storage(unittest.TestCase):
 class Runtime(unittest.TestCase):
     def test_translator_is_bundled_and_limited_to_workspace_tools(self):
         module = run.translator()
-        self.assertEqual(Path(module.__file__).resolve().parent, runtime.CODE)
-        self.assertEqual(module.ALLOWED_TOOLS, TOOLS)
-        with self.assertRaises(module.ProtocolError):
-            module.translate_request(dict(model=run.MODEL, tools=[{"type": "function", "name": "shell"}]))
+        self.assertEqual(Path(module.__file__).resolve(), runtime.CODE.parent / "flash_messages.py")
+        for name in ("shell", "submit", "run_python"):
+            with self.subTest(name=name), self.assertRaises(module.ProtocolError):
+                module.translate_request(
+                    dict(model=run.MODEL, tools=[{"type": "function", "name": name}]),
+                    allowed_tools=TOOLS,
+                )
 
     def test_code_and_no_local_sandbox_in_module_search(self):
         files = runtime.source_hashes()
-        for f in ("box.py", "translator.py", "workspace.py", "evaluate.py", "fit_mcp.py"):
+        self.assertIn("scripts/flash_messages.py", files)
+        for f in ("box.py", "workspace.py", "evaluate.py", "fit_mcp.py"):
             self.assertIn("scripts/psych101_runtime/" + f, files)
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp).resolve()
