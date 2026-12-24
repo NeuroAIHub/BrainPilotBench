@@ -78,7 +78,7 @@ def arguments(value):
 
 class Lab:
     @classmethod
-    def create(cls, root, model, uid, data, manifest, sha256, *, peers=()):
+    def create(cls, root, model, uid, data, manifest, sha256, *, peers=(), binding=None):
         files = resources.verify(data, model, "development", manifest, sha256)
         root.mkdir(mode=0o700)
         sandbox.setup(root / "lab", uid, {name: (data / name, h) for name, h in files.items()})
@@ -91,6 +91,7 @@ class Lab:
                 manifest=sha256,
                 files=files,
                 meta=read(root / "lab/data" / metadata_file),
+                **({"binding": binding} if binding is not None else {}),
             ),
         )
         lab = cls(root, peers=peers)

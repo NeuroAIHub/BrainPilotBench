@@ -23,7 +23,7 @@ mkdir -m 700 "$WORK"
 ALIGNMENT_TEST_UIDS="$LAB_UID,$GRADE_UID" "$LAB_PY" -B -m unittest discover -s tasks/alignment/_shared
 ```
 
-Leaving the test UIDs unset runs the unprivileged cases. The integration cases use both numerical workers and synthetic inputs with a stub for the official metric. They cover a changed seal, excess width, missing report, call limit and batch-dependent output.
+Leaving the test UIDs unset runs the unprivileged cases. The integration cases use both numerical workers and synthetic inputs with a stub for the official metric. Set both CLI variables as shown below to enable client tests. They cover a changed seal, excess width, missing report, call limit and batch-dependent output.
 
 For independent grading, make **two separate Python environments**. Install the corresponding requirements from this directory and make the matching Brain-Score source tree importable in each environment. The exact upstream revisions are in `panel-v1.json` under `upstream`. For language, preinstall the CPU build of PyTorch 2.6.0 from your approved distribution if available. Use an editable install of an already checked-out and reviewed tree, or install its dependencies offline from your approved wheelhouse. The adapter checks package versions and source digests before the official readout.
 
@@ -60,7 +60,69 @@ To build an owner bundle from aligned arrays, put the three metadata fields in `
 
 Set `DEV_SHA` and `OWNER_SHA` to the respective trusted manifest digests. Keep neural assemblies separate in `ASSEMBLIES`. The language readout requires `assy_Pereira2018_language.nc`, `assy_Blank2014_fROI.nc`, `assy_Fedorenko2016_language.nc` and the three `ceiling_{prefix}Pereira2018_384sentences-ridge.nc` files (prefix empty, `raw_`, `raw_raw_`). Vision requires `assy_Li2026_Assembly.nc`. Assembly checks use the upstream file hashes. No assembly, label or stimulus ID list is staged for the hidden feature worker.
 
-## Run and grade
+## CLI sessions and file handoff
+
+This runner covers the 12 iterative studies. Fixed-layer tasks and the earlier research pilots have their own protocols. All code for running clients, filtering tools, executing candidates and calculating official scores lives in this checkout. Only registration, archival verification and publication require a registry.
+
+The release fingerprint includes the shared [Flash protocol converter](../../scripts/flash_messages.py). Export a new release after changing it and verify the registry digest before issuing tickets.
+
+The client profiles are Codex 0.144.4 via the Responses-to-Messages adapter and Claude Code 2.1.195 via Messages and a local MCP bridge. Both use `deepseek-v4.1-flash` with the registered default reasoning setting. Receipts distinguish that setting from any actual outbound effort. The two allowed tools are `run_python` and `submit(source, report)`. A blank source reads the saved `/work/solution.py`. A final chat message cannot submit a solution.
+
+### Offline checks
+
+Install the CLIs and put Node on PATH. Use the isolated Linux host described above. These checks use synthetic inputs and a loopback fake provider. The full test command enables both real clients and the numerical workers.
+
+```sh
+"$LAB_PY" -IB scripts/alignment_run.py smoke --codex "$CODEX_BIN" --claude "$CLAUDE_BIN"
+ALIGNMENT_TEST_UIDS="$LAB_UID,$GRADE_UID" CODEX_BIN="$CODEX_BIN" CLAUDE_BIN="$CLAUDE_BIN" \
+  "$LAB_PY" -B -m unittest discover -s tasks/alignment/_shared
+"$LAB_PY" -IB scripts/alignment_run.py export --out "$NEW_BUNDLE"
+```
+
+The export contains the 12 prompts and `release.json`. The release binds the panel, production Python and templates by relative name and content digest. The registry reviews the export as data. A change to the executable package, CLI or prompt requires a matching release record. Moving the checkout alone does not change the digest.
+
+### Local or registered execution
+
+Create separate operator-only directories (0700) for `EXCHANGE` and `RUNTIME`. Provide a high-entropy 32-byte binary HMAC key in `KEY_FILE` (0600, outside both directories). The operator processes at the two ends share this key via a separate trusted channel. It authenticates content between trusted operators and must stay outside source control, client environments, CLI arguments containing secrets and guest directories. A key holder can issue receipts. Keep the exchange on a durable, access-controlled filesystem with exclusive creation, atomic link and rename support. All issuers and consumers use the same authoritative exchange. Cloning or restoring old writable copies defeats one-time consumption.
+
+For **standalone** execution the following command issues a local schedule and prints its root run ID. The registry rejects standalone results. For registered execution use the schedule and root ID supplied by the registry, skipping this step. A schedule binds the claimant, protocol and runtime version, task card, exact prompt, client configuration, two trusted manifest digests and a chain of conditional attempt IDs.
+
+```sh
+ROOT_ID=$("$LAB_PY" -IB scripts/alignment_run.py local --model "$MODEL" --harness "$HARNESS" \
+  --dev-sha256 "$DEV_SHA" --owner-sha256 "$OWNER_SHA" --retries 1 \
+  --exchange "$EXCHANGE" --key-file "$KEY_FILE")
+```
+
+For an authorized live run only, set `HARNESS` to `codex` or `claude-code` and `CLI` to its executable. Supply `DEEPSEEK_API_URL` (HTTPS Messages endpoint) and `DEEPSEEK_API_KEY` only to the launcher. The broker gives the CLI a disposable loopback credential. Never give it the operator key, provider secret, grading inputs or access to the exchange.
+
+```sh
+"$LAB_PY" -IB scripts/alignment_run.py start --run-id "$ROOT_ID" \
+  --exchange "$EXCHANGE" --key-file "$KEY_FILE" --runtime "$RUNTIME" --cli "$CLI" \
+  --uid "$LAB_UID" --data "$DEV" --manifest "$WORK/dev.json"
+```
+
+The first attempt reserves its ID before any model exchange. A confirmed upstream interruption before sealing activates the next reserved ID, by default once. Authentication failures, local errors, voluntary stops, missing reports, bad submissions and a 45-minute deadline cannot activate it. Each attempt has a fresh workspace and clock. The `started.json` marker and authenticated `session.json` live in `$EXCHANGE/$ROOT_ID/$ATTEMPT_ID`. Preserve raw CLI trajectories in this protected channel. A session ending in `SEALED` prints its attempt ID and seal digest. A disconnect after sealing retains that delivery. Never delete a start marker to retry an unknown outcome.
+
+### Independent grading
+
+Use the independent environment and a different numeric UID. Supply the **actual attempt ID** as the workspace name, the **root ID** for the schedule, and the separately checked seal digest only after authorization. The protected grader needs the same authoritative exchange and the attempt's `binding.json`, `session.json`, `episode/lab.json`, `episode/seal.json` and `episode/submission/`. Keep the development lab and model credentials off the grading host.
+
+```sh
+D="$RUNTIME/$ATTEMPT_ID"
+"$GRADE_PY" -IB scripts/alignment_run.py grade --run "$D/episode" --out "$D/grade.json" \
+  --run-id "$ROOT_ID" --exchange "$EXCHANGE" --key-file "$KEY_FILE" --authorize-seal "$SEAL_SHA" \
+  --data "$OWNER" --manifest "$WORK/owner.json" --sha256 "$OWNER_SHA" \
+  --assemblies "$ASSEMBLIES" --uid "$GRADE_UID"
+```
+
+Only `brain_alignment.evaluation.grade` computes the result. The full `grade.json` stays with the operator. The signed `score.json` carries its digest, readout IDs, mean signed gain and reproduction checks, or an invalid-program status. Grading failures attributable to infrastructure leave a signed error marker. Re-authorize only a missing grade after resolving that error. An unclosed grading marker, inconsistent evidence, a pre-existing grade or a missing terminal session requires review. Do not restart the client.
+
+### Versioning and rollback
+
+The file schema is `brain-score-alignment/1`. Use the same release at launch and grading. Apply the foundation in Bench PR #86 first, then this extension, then the matching registry update. On rollback stop issuing schedules, keep the matching release for pending deliveries and retain the exchange, original submissions, trajectories and all completion markers. Earlier unregistered JSON-lines sessions use the interface below. Earlier registered deliveries require explicit adoption by their original registry. Never convert a registered run to an unregistered session to bypass a check.
+
+## Original JSON-lines interface
+
 
 Start one fresh controller per session. Pass only the rendered prompt, tool definitions and tool responses to the agent. `serve` sends schemas first, then accepts one JSON request per line, for example `{"name":"run_python","arguments":{"code":"print('shape',load_dev()[0][0].shape)"}}` for language. A successful submit closes the session. A client can also call `Lab.create` and `Lab.execute` directly. Keep control of the process and its filesystem with the operator.
 

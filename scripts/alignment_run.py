@@ -7,7 +7,8 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tasks/alignment/_shared"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tasks/alignment/_shared"), str(ROOT)]
 from brain_alignment import resources
 from brain_alignment.contract import MODELS, modality, prompt
 from brain_alignment.session import TOOLS, Lab
@@ -24,6 +25,24 @@ def main():
     pack.add_argument("--model", choices=MODELS, required=True)
     for key in ("source", "out"):
         pack.add_argument("--" + key, type=Path, required=True)
+    commands.add_parser("export").add_argument("--out", type=Path, required=True)
+    smoke = commands.add_parser("smoke")
+    for name in ("codex", "claude"):
+        smoke.add_argument("--" + name, type=Path, required=True)
+    local = commands.add_parser("local")
+    local.add_argument("--model", choices=MODELS, required=True)
+    local.add_argument("--harness", choices=("codex", "claude-code"), required=True)
+    local.add_argument("--dev-sha256", required=True)
+    local.add_argument("--owner-sha256", required=True)
+    local.add_argument("--retries", type=int, default=1)
+    start = commands.add_parser("start")
+    for cmd in [local, start]:
+        cmd.add_argument("--exchange", type=Path, required=True)
+        cmd.add_argument("--key-file", type=Path, required=True)
+    for name in ("runtime", "data", "manifest", "cli"):
+        start.add_argument("--" + name, type=Path, required=True)
+    start.add_argument("--run-id", required=True)
+    start.add_argument("--uid", type=int, required=True)
     for action in ("freeze", "serve", "grade"):
         cmd = commands.add_parser(action)
         for name in ["data", "manifest"]:
@@ -37,6 +56,10 @@ def main():
             cmd.add_argument("--run", type=Path, required=True)
             cmd.add_argument("--uid", type=int, required=True)
         if action == "grade":
+            cmd.add_argument("--exchange", type=Path)
+            cmd.add_argument("--key-file", type=Path)
+            cmd.add_argument("--run-id")
+            cmd.add_argument("--authorize-seal")
             cmd.add_argument("--assemblies", type=Path, required=True)
             cmd.add_argument("--out", type=Path, required=True)
     a = parser.parse_args()
@@ -83,13 +106,29 @@ def main():
             lab.probe("after")
         if not (lab.root / "seal.json").exists():
             raise SystemExit("No complete submission")
-    else:
-        from brain_alignment.evaluation import grade
+    elif a.action == "grade":
+        from brain_alignment.grading import evaluate
 
-        result = grade(
-            a.run.absolute(), a.uid, a.data, a.manifest, a.sha256, a.assemblies, a.out.absolute()
-        )
-        print(json.dumps(result))
+        if evaluate(a) != "PASS":
+            raise SystemExit(2)
+    elif a.action == "export":
+        from brain_alignment.release import export
+
+        export(a.out)
+    elif a.action == "local":
+        from brain_alignment.release import local
+
+        local(a)
+    elif a.action == "smoke":
+        from brain_alignment.runner import smoke
+
+        smoke("codex", a.codex.resolve())
+        smoke("claude-code", a.claude.resolve())
+    elif a.action == "start":
+        from brain_alignment.runner import start
+
+        if start(a) != "SEALED":
+            raise SystemExit(2)
 
 
 if __name__ == "__main__":
