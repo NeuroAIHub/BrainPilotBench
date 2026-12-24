@@ -1,7 +1,7 @@
 # Private evaluation for maintainers
 
 Agents work with public Train/Valid data. Maintainers evaluate a completed, frozen submission against separate Test data.
-The hosted route supports 35 tasks, including five CalMS21/MABe22 tasks and SAM2Mice tracking. Six further Psych-101 tasks use the same CLI with owner-prepared Test files.
+The hosted route supports 35 tasks, including five CalMS21/MABe22 tasks and SAM2Mice tracking. Twelve further Psych-101 tasks use the same CLI with owner-prepared Test files.
 It does not replace public validation or publish Agent benchmark results.
 
 ## Data and scope
@@ -19,14 +19,14 @@ Its `data.lock` pins the HF revision, sizes, and SHA-256 hashes.
 | Original-source access | 78 | Follow the source terms and task guide. No Test payload is mirrored by this route. |
 | No independent or official Test | 2 | RSC has no separate private package here. Wilson exp2 has no official Test. |
 
-The local and HF catalogues contain 118 task entries across these access states.
+These counts describe the 118 entries in the published HF catalogue. The local catalogue adds six open modeling tasks that share the same six Psych-101 source packages.
 The [SAM2Mice tracking guide](sam2mice-tracking-preparation.md) documents its hosted evaluator route.
 The [frozen 29-task snapshot](https://huggingface.co/datasets/BrainPilot-Bench/Tasks-Data-Private/tree/62ff438a727aa5ca72c688526410930c8f1f664b/tasks) retains its original receipt.
 Its 301 data files total 8,353,488,018 bytes. Those figures describe that snapshot, not the enlarged private collection.
 The [mouse increment](../reports/mouse-hf-20261027/publication.json) adds 2,078 evaluator data files totaling 491,259,653 bytes, plus source notices and delivery metadata.
 
 Source-only entries include 75 Psych-101 experiments, FALCON H1, native BNCI2014, and Wang2017.
-For the [six selected Psych-101 tasks](../tasks/psychology/six-domain-selection.csv), follow the [local Test guide](../tasks/psychology/local-data-isolation.md#private-test-scoring) instead of the hosted download steps. Use `prepare-evaluator --psych101-splits` with a separately authorized local split tree, then `score --private`. The default worker uses Docker. These six tasks also support explicitly selected Linux seccomp isolation for standard-library models.
+For the [six selected Psych-101 experiments](../tasks/psychology/six-domain-selection.csv), follow the [local Test guide](../tasks/psychology/local-data-isolation.md#private-test-scoring) instead of the hosted download steps. Use `prepare-evaluator --psych101-splits` with a separately authorized local split tree, then `score --private`. The default worker uses Docker. These six tasks also support explicitly selected Linux seccomp isolation for standard-library models.
 Psych-101 and H1 prohibit redistribution. Redistribution permission for the latter two processed packages is not confirmed.
 Their absence is not a download failure. This command does not create substitute or synthetic Test data.
 

@@ -1,6 +1,8 @@
 node_modules/
 dist/
 runs/
+# Local Psych-101 debugging scripts and workspace history
+psych101_history/
 .venv/
 __pycache__/
 *.py[cod]

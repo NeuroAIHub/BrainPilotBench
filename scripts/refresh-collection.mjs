@@ -8,7 +8,7 @@ import { discoverTaskDirs } from "../dist/discover.js";
 import { loadTask } from "../dist/loader.js";
 import { validateTaskSchema } from "../dist/validate.js";
 import { loadCategories } from "../dist/categories.js";
-import { isPsych101Panel, readEvaluatorLock } from "../dist/evaluator.js";
+import { isPsych101Panel, psych101SourceId, readEvaluatorLock } from "../dist/evaluator.js";
 import { readMouseAcceptance } from "./mouse-acceptance.mjs";
 import { readInvasiveCandidates, invasiveCatalogRow } from "./invasive-candidates.mjs";
 import { readMouseCandidates, mouseCatalogRow } from "./mouse-candidates.mjs";
@@ -82,7 +82,7 @@ for (const dir of discoverTaskDirs([join(root, "tasks")])) {
     ? "representative_public_package_prepared" : (contract.availability_status ?? "manifest_bound_package_required");
   const publicDatasets = task.datasets.filter(d => d.scope === "public");
   const dataCategory = invasive ? "invasive" : row.domain;
-  const canonicalPrefix = `tasks/${dataCategory}/${id}/public/`;
+  const canonicalPrefix = `tasks/${dataCategory}/${psych101SourceId(task) ?? id}/public/`;
   const hostedPublic = publicDatasets.length > 0 && publicDatasets.every(d => {
     const match = /^hf:\/\/datasets\/BrainPilot-Bench\/Tasks-Data-Public@([0-9a-f]{40})\/(.+)$/.exec(d.uri);
     return match && match[2].startsWith(canonicalPrefix);
@@ -109,6 +109,7 @@ for (const dir of discoverTaskDirs([join(root, "tasks")])) {
     row.private_score_entry = privateScoreEntry;
   } else if (isPsych101Panel(task)) {
     readEvaluatorLock(task);
+    row.modeling_condition = psych101SourceId(task) === id ? "cognitive" : "open";
     row.evaluation_scope = "public_validation_and_owner_test";
     row.private_data_access = "source_prepared_evaluator";
     row.private_score_entry = privateScoreEntry;

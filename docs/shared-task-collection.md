@@ -5,11 +5,11 @@
 BrainPilotBench brings brain-science and behavioral research tasks into one shared collection.
 Each task describes the problem, available data, required outputs, and evaluation method.
 Researchers can use the same task definitions with different agents and research workflows.
-The v1 collection has 118 runnable tasks, including 114 additions and four retained v0 tasks.
+The v1 collection has 124 runnable tasks, including 120 additions and four retained v0 tasks.
 The additions form one collection, not separate benchmark versions based on their upload dates.
 
 > [!IMPORTANT]
-> **Agent benchmark results for the 114 new v1 tasks are not yet available.**
+> **Agent benchmark results for the 120 new v1 tasks are not yet available.**
 > Task data access and evaluation code are available. Representative reference checks are not agent benchmark results.
 > Published BrainPilotBench-v0 results cover the four original tasks only.
 
@@ -27,15 +27,17 @@ This repository does not add a top-level `runtimes/` layer.
 | Data category | Total tasks | New in v1 | Research tasks |
 |---|---:|---:|---|
 | [EEG](../tasks/eeg/README.md) | 25 | 23 | EEG classification, including two retained v0 protocols |
-| [Psychology](../tasks/psychology/README.md) | 76 | 76 | Behavioral models with categorical or byte-sequence responses |
+| [Psychology](../tasks/psychology/README.md) | 82 | 82 | Behavioral models with categorical or byte-sequence responses |
 | [MRI](../tasks/mri/brain-age-mri/README.md) | 2 | 1 | Structural-MRI age prediction and the retained TOPS fMRI task |
 | [Connectomics](../tasks/connectomics/celegans-structure-function-divergence/README.md) | 1 | 1 | Anatomical connectivity and signal propagation in C. elegans |
 | [Calcium imaging](../tasks/calcium-imaging/neuro-rsc-place-cell/README.md) | 1 | 0 | The retained RSC place-cell task |
 | [Invasive recordings](invasive-task-preparation.md) | 7 | 7 | Clinical ECoG/sEEG and intracortical movement, muscle, handwriting, and birdsong decoding |
 | [Mouse behavior](../tasks/animal-behavior/README.md) | 6 | 6 | CalMS21 classification and transfer, MABe22 representations and behavior segmentation, SAM2Mice video tracking |
-| **Total** | **118** | **114** | **Includes four retained v0 tasks.** |
+| **Total** | **124** | **120** | **Includes four retained v0 tasks.** |
 
-Five EEG candidates remain outside the 118 runnable tasks.
+Six Psych-101 experiments each have a cognitive and an open modeling task. Each pair uses one published data package.
+
+Five EEG candidates remain outside the 124 runnable tasks.
 Four [Airscope proposals](../reports/deferred-task-proposals/README.md) are deferred and excluded from the active catalogue.
 The [SAM2Mice tracking task](../tasks/animal-behavior/sam2mice-multi-animal-tracking/README.md) passed local source review and fixed-reference isolated scoring.
 Invasive recordings groups `tasks/ieeg/` and `tasks/intracortical/` under one reader-facing category.
@@ -60,7 +62,7 @@ The default evaluation scope and scientific versions remain unchanged.
 ## Data and environment
 
 Large arrays and MRI files stay outside Git. The [unified HF layout](https://huggingface.co/datasets/BrainPilot-Bench/Tasks-Data-Public/tree/main/tasks) uses `tasks/<category>/<task-id>/public/`.
-The collection hosts public data for 117 of its 118 runnable tasks, including BCI IV-4 and the four retained v0 tasks.
+The collection hosts public data for 123 of its 124 runnable tasks, including BCI IV-4 and the four retained v0 tasks.
 Each `data.lock` selects a fixed revision, not the mutable navigation page.
 H1 remains source-only under its source Data Use Agreement.
 SAM2Mice tracking has verified public and private HF packets. Its [guide](sam2mice-tracking-preparation.md) covers downloads, source reconstruction and evaluation.

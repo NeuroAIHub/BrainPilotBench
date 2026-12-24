@@ -1,0 +1,16 @@
+{
+  "schema": "bpb-evaluator-source/1",
+  "task_id": "psych101-wulff2018sampling-exp1-open",
+  "repo_id": "local-prepared",
+  "revision": "18b1ab7a61e0288285c888568d449b486f81b7d107397b10fdafb5e9cfc30b60",
+  "files": [
+    {
+      "name": "test.jsonl",
+      "path": "test.jsonl",
+      "sha256": "7b2e5d1e6290e0c69e8de5ce07b27d2ca575d0dd85d0f2bce859981ef46b3595",
+      "bytes": 4997951,
+      "rows": 411,
+      "responses": 108585
+    }
+  ]
+}

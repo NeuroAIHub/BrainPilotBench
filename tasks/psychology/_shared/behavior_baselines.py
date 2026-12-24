@@ -14,6 +14,7 @@ VERSION = "behavior-baselines-v1"
 GRID_LAPSE = "revisit-mle-v1"
 NAV = "tomov2020discovery/exp2.csv"
 TWO_STEP = "zorowitz2023data/exp1.csv"
+NBACK = "enkavi2019adaptivenback/exp1.csv"
 ROCKET = re.compile(r"You are presented with two spaceships called ([A-Z]) and ([A-Z])\. You press $")
 ALIEN = re.compile(r"\. You end up on the (blue|red) planet\. You see a \1 alien named ([A-Z]) "
                    r"and a \1 alien named ([A-Z])\. You press $")
@@ -26,7 +27,7 @@ NAV_INTRO = (r"north by pressing ([A-Z]), west by pressing ([A-Z]), south by pre
 PROFILES = {
     NAV: (NAV_INTRO, NAV_KEYS),
     "frey2017risk/exp1.csv": (r"pump up the balloon by pressing ([A-Z]).*?stop pumping up the balloon by pressing ([A-Z])", ("pump", "collect")),
-    "enkavi2019adaptivenback/exp1.csv": (r"N trials ago, press ([A-Z]), otherwise press ([A-Z])", ("match", "nonmatch")),
+    NBACK: (r"N trials ago, press ([A-Z]), otherwise press ([A-Z])", ("match", "nonmatch")),
     "badham2017deficits/exp1.csv": (r"belongs to the ([A-Z]) or ([A-Z]) category", ("category1", "category2")),
     "hebart2023things/exp1.csv": (r"assigned to the keys ([A-Z]), ([A-Z]), and ([A-Z])", ("position1", "position2", "position3")),
     "wulff2018sampling/exp1.csv": (r"lotteries by pressing ([A-Z]) or ([A-Z])", ("lottery1", "lottery2")),
@@ -129,6 +130,24 @@ def events(experiment, text):
             raise ValueError(f"Unexpected marked response {span.raw!r} in {experiment} ({phase})")
         yield phase, legal, action, context, mapping
         end = span.marker_end
+
+
+def reference_events(experiment, text):
+    """Use all N-back displays for the original likelihood, including trailing omissions."""
+    if experiment != NBACK:
+        yield from events(experiment, text)
+        return
+    keys = key_assignment(experiment, text.split("Block ", 1)[0])
+    end = marked = displays = 0
+    for trial in re.finditer(r"(You see the letter [A-Za-z])(?: and press <<([A-Z])>>)?\.", text):
+        key = trial[2]
+        action = keys[key] if key else "nothing"
+        marked += int(key is not None)
+        displays += 1
+        yield "choice", cognitive.Memory.actions, action, text[end:trial.end(1)], keys
+        end = trial.end()
+    if marked != text.count("<<") or displays != text.count("You see the letter "):
+        raise ValueError("Incomplete N-back transcript")
 
 
 def rows(path, spec, split):
@@ -241,7 +260,9 @@ def navigation_losses(action, counts, cognitive_loss):
 def cognitive_reference(spec, fit_ids):
     expected = cognitive.provenance(spec, fit_ids)
     pin = spec["cognitive_baseline"]
-    raw = (Path(__file__).with_name("cognitive") / (spec["task_id"] + ".json")).read_bytes()
+    from prepare_public import panel_sources
+    source = panel_sources().get(spec["task_id"], spec["task_id"])
+    raw = (Path(__file__).with_name("cognitive") / (source + ".json")).read_bytes()
     if pin["id"] != expected["id"] or hashlib.sha256(raw).hexdigest() != pin["sha256"]:
         raise ValueError("Wrong cognitive baseline or weights")
     model = json.loads(raw)
@@ -251,7 +272,7 @@ def cognitive_reference(spec, fit_ids):
 
 
 def participant_losses(experiment, text, frozen, reference):
-    """Keep full and unrevealed-only losses on the same, unrenormalized probabilities."""
+    """Accumulate each reference over its own response support."""
     stream = events(experiment, text)
     if reference:
         scores = cognitive.scored_events(stream, reference)
@@ -260,7 +281,7 @@ def participant_losses(experiment, text, frozen, reference):
     rate = frozen.get("grid_lapse", {}).get("rate", 0.0)
     chance_sum = frequency_sum = cognitive_sum = 0.0
     legal_chance = legal_frequency = legal_cognitive = 0.0
-    n = revisits = 0
+    n = revisits = cognitive_n = 0
     for phase, legal, action, loss in scores:
         n += 1
         counts = frozen["counts"].get(phase, {})
@@ -270,13 +291,19 @@ def participant_losses(experiment, text, frozen, reference):
             chance, frequency = losses(legal, action, counts, rate)
         chance_sum += chance
         frequency_sum += frequency
-        cognitive_sum += loss
-        if action not in legal:
+        if action in legal:
+            legal_chance += chance
+            legal_frequency += frequency
+        else:
             revisits += 1
+        if loss is None:
+            if experiment != WULFF or action != "stop":
+                raise ValueError("Missing cognitive loss")
             continue
-        legal_chance += chance
-        legal_frequency += frequency
-        legal_cognitive += loss
+        cognitive_sum += loss
+        cognitive_n += 1
+        if action in legal:
+            legal_cognitive += loss
     outside = 0 if rate else revisits
     record = {"responses": n, "outside_support": outside,
               "legal_chance_sum_nll": legal_chance, "legal_base_rate_sum_nll": legal_frequency}
@@ -284,7 +311,14 @@ def participant_losses(experiment, text, frozen, reference):
         record.update(revisits=revisits, chance_sum_nll=None if outside else chance_sum,
                       base_rate_sum_nll=None if outside else frequency_sum)
     if reference:
-        record.update(cognitive_sum_nll=cognitive_sum, legal_cognitive_sum_nll=legal_cognitive)
+        record.update(cognitive_responses=cognitive_n, cognitive_sum_nll=cognitive_sum,
+                      legal_cognitive_sum_nll=legal_cognitive)
+        if experiment == NBACK:
+            # The submission is queried only at marked keys. Keep the original
+            # three-outcome likelihood separate from the conditional comparison.
+            full = cognitive.scored_events(reference_events(experiment, text), reference)
+            losses_by_display = [loss for *_, loss in full]
+            record.update(nback_displays=len(losses_by_display), nback_display_sum_nll=math.fsum(losses_by_display))
     return record
 
 
@@ -330,10 +364,19 @@ def evaluate(data, spec, frozen, split, by_participant=False):
             subtotal = math.fsum(r[f"{name}_sum_nll"] for r in result)
         summary[f"{name}_nll"] = None if outside else subtotal / total
     if reference:
+        cognitive_n = sum(r["cognitive_responses"] for r in result)
+        if not cognitive_n:
+            raise ValueError("No responses covered by the cognitive model")
+        legal_cognitive_n = cognitive_n - revisits
         summary.update(cognitive_model=reference["id"], cognitive_version=reference["version"],
-                       cognitive_nll=math.fsum(r["cognitive_sum_nll"] for r in result) / total,
-                       legal_cognitive_nll=(math.fsum(r["legal_cognitive_sum_nll"] for r in result) / legal_n
-                                            if legal_n else None))
+                       cognitive_responses=cognitive_n,
+                       cognitive_nll=math.fsum(r["cognitive_sum_nll"] for r in result) / cognitive_n,
+                       legal_cognitive_nll=(math.fsum(r["legal_cognitive_sum_nll"] for r in result) / legal_cognitive_n
+                                            if legal_cognitive_n else None))
+        if spec["experiment_id"] == NBACK:
+            displays = sum(r["nback_displays"] for r in result)
+            summary.update(nback_displays=displays, nback_display_nll=math.fsum(
+                r["nback_display_sum_nll"] for r in result) / displays)
     if by_participant:
         summary["by_participant"] = result
     return summary

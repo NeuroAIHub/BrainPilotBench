@@ -7,19 +7,26 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { loadTask } from "./loader.js";
 import { assertAgentDataBoundary, assertNoEvaluatorWorkspace } from "./workflow.js";
-import { isPsych101Panel, prepareEvaluatorData, readEvaluatorLock, verifyEvaluatorData } from "./evaluator.js";
+import { isPsych101Panel, psych101SourceId, prepareEvaluatorData, readEvaluatorLock, verifyEvaluatorData } from "./evaluator.js";
 import { evaluatorTool } from "./private-score.js";
 
 const psych = resolve("tasks/psychology");
 const selection = join(psych, "six-domain-selection.csv");
 const ids = readFileSync(selection, "utf8").trim().split(/\r?\n/).slice(1).map(row => row.split(",")[1]);
 
-test("the private adapter covers exactly the six byte+EOS tasks, keeping both public splits", () => {
-  assert.equal(new Set(ids).size, 6);
-  for (const id of ids) {
+const paired = ids.flatMap(id => [id, id + "-open"]);
+test("the private adapter binds twelve task IDs to six sets of splits", () => {
+  assert.equal(new Set(paired).size, 12);
+  for (const id of paired) {
     const task = loadTask(join(psych, id));
     assert.ok(isPsych101Panel(task));
     const lock = readEvaluatorLock(task);
+    const source = id.replace(/-open$/, "");
+    assert.equal(psych101SourceId(task), source);
+    assert.equal(lock.task_id, id);
+    const original = loadTask(join(psych, source));
+    assert.deepEqual(lock.files, readEvaluatorLock(original).files);
+    assert.deepEqual(task.datasets.filter(d => d.scope === "public"), original.datasets.filter(d => d.scope === "public"));
     assert.equal(lock.schema, "bpb-evaluator-source/1");
     assert.deepEqual(lock.files.map(x => x.name), ["test.jsonl"]);
     assert.deepEqual(task.datasets.filter(d => d.scope === "public").map(d => d.name), ["train.jsonl", "valid.jsonl"]);
@@ -27,14 +34,17 @@ test("the private adapter covers exactly the six byte+EOS tasks, keeping both pu
     assertAgentDataBoundary(task);
   }
   assert.equal(isPsych101Panel(loadTask(join(psych, "psych101-lefebvre2017behavioural-exp1"))), false);
+  const other = loadTask(join(psych, ids[0]));
+  other.meta.id += "-open-open";
+  assert.equal(isPsych101Panel(other), false);
 });
 
-function fixture() {
+function fixture(id = ids[0]) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "psych101-private-")));
-  const task = loadTask(join(psych, ids[0]));
+  const task = loadTask(join(psych, id));
   const lock = readEvaluatorLock(task);
   const root = join(base, "checkout/tasks/psychology");
-  task.dir = join(root, ids[0]);
+  task.dir = join(root, id);
   mkdirSync(task.dir, { recursive: true });
   copyFileSync(selection, join(root, "six-domain-selection.csv"));
   const bytes = Buffer.from("synthetic owner payload\n");
@@ -49,8 +59,8 @@ function fixture() {
   return { base, task, splits, output, input, bytes, prepare: () => prepareEvaluatorData(task, output, { psych101Splits: splits }) };
 }
 
-test("local Test import is owner-only, hash bound and excluded from Agent workspaces", async () => {
-  const f = fixture();
+for (const id of paired.slice(0, 2)) test(`owner-only Test import uses canonical splits and a task-bound receipt for ${id}`, async () => {
+  const f = fixture(id);
   try {
     assert.throws(() => assertNoEvaluatorWorkspace(f.splits), /evaluator data/);
     await assert.rejects(prepareEvaluatorData(f.task, join(f.task.dir, "../evaluator"), { psych101Splits: f.splits }), /outside the repository/);
@@ -62,6 +72,7 @@ test("local Test import is owner-only, hash bound and excluded from Agent worksp
     await assert.rejects(f.prepare(), /SHA-256/);
     writeFileSync(f.input, f.bytes);
     assert.deepEqual(await f.prepare(), await f.prepare());
+    assert.equal(JSON.parse(readFileSync(join(f.output, ".bpb-evaluator.json"), "utf8")).task_id, id);
     assert.throws(() => assertNoEvaluatorWorkspace(join(f.output, "child")), /evaluator data/);
     const workspace = join(f.base, "workspace");
     mkdirSync(workspace);
@@ -82,6 +93,7 @@ test("Agent and public CLI paths reject owner options or unisolated panel execut
   for (const [args, expected] of [
     [["prepare", ids[0], "--psych101-splits", "secret"], /owner Test options/],
     [["run", ids[0], "--adapter", "command", "--command", "true"], /Psych-101 panel command Agents/],
+    [["run", ids[0] + "-open", "--adapter", "command", "--command", "true"], /Psych-101 panel command Agents/],
     [["score", "unused", "--isolation", "linux-seccomp"], /isolation/],
     [["score", "unused", "--private", "--evaluator-root", "unused", "--isolation", "process"], /requires --isolation docker/],
   ] as const) {

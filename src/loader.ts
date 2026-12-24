@@ -11,11 +11,8 @@ function readYaml(path: string): any {
   return parseYaml(readFileSync(path, "utf8"));
 }
 
-/** Expand one optional, category-local Markdown template before any adapter sees the turn. */
-function renderTurn(dir: string, send: string, template?: string): string {
-  if (template === undefined) return send;
-  if (typeof template !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(template) ||
-      typeof send !== "string" || !send.trim()) {
+function promptFile(dir: string, template: string): string {
+  if (typeof template !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(template)) {
     throw new Error(`${dir}: expected a template name and nonempty turn text`);
   }
   const shared = join(dir, "..", "_shared");
@@ -24,9 +21,21 @@ function renderTurn(dir: string, send: string, template?: string): string {
   if (!lstatSync(shared).isDirectory() || !lstatSync(folder).isDirectory() || !lstatSync(path).isFile()) {
     throw new Error(`${dir}: prompt template must be a regular file under _shared/prompts`);
   }
-  const parts = readFileSync(path, "utf8").trim().split("{{task}}");
-  if (parts.length !== 2) throw new Error(`${path}: expected exactly one {{task}} placeholder`);
-  return parts.join(send.trim());
+  return readFileSync(path, "utf8").trim();
+}
+
+/** A shared protocol can be paired with a short, independently selected instruction. */
+function renderTurn(dir: string, send: string, template?: string, instruction?: string): string {
+  if (template === undefined && instruction === undefined) return send;
+  if (template === undefined || typeof send !== "string" || !send.trim())
+    throw new Error(`${dir}: expected a template name and nonempty turn text`);
+  const parts = promptFile(dir, template).split("{{task}}");
+  if (parts.length !== 2) throw new Error(`${dir}: expected exactly one {{task}} placeholder`);
+  const body = parts.join(send.trim());
+  if (instruction === undefined) return body;
+  const intro = promptFile(dir, instruction);
+  if (!intro || intro.includes("{{task}}")) throw new Error(`${dir}: invalid prompt instruction`);
+  return `${intro}\n\n${body}`;
 }
 
 /** Load + validate a single task directory. */
@@ -52,7 +61,7 @@ export function loadTask(dir: string): Task {
 
   const turnsRaw = readYaml(join(dir, "prompt", "turns.yaml")) ?? [];
   const turns: TaskTurn[] = (Array.isArray(turnsRaw) ? turnsRaw : turnsRaw.turns ?? []).map((t: any) =>
-    typeof t === "string" ? { send: t } : { send: renderTurn(dir, t.send, t.template), then: t.then ?? "wait_idle" });
+    typeof t === "string" ? { send: t } : { send: renderTurn(dir, t.send, t.template, t.instruction), then: t.then ?? "wait_idle" });
 
   const askUserPath = join(dir, "prompt", "ask_user.yaml");
   const askUser: Record<string, string> = existsSync(askUserPath) ? (readYaml(askUserPath) ?? {}) : {};

@@ -7,7 +7,7 @@ import { parse } from "yaml";
 import { loadTask } from "./loader.js";
 import { taskPromptMarkdown } from "./workflow.js";
 
-test("each panel task sends one complete experiment and the same modeling protocol", () => {
+test("six pairs have distinct instructions and identical experiments, scoring and budgets", () => {
   const root = resolve("tasks/psychology");
   const ids = readFileSync(join(root, "six-domain-selection.csv"), "utf8")
     .trim().split(/\r?\n/).slice(1).map(row => row.split(",")[1]);
@@ -25,11 +25,25 @@ test("each panel task sends one complete experiment and the same modeling protoc
     assert.ok(!description.includes("behavior_baselines/"));
     const task = loadTask(dir);
     const send = template.replace("{{task}}", () => description);
-    assert.deepEqual(task.turns, [{ send, then: "wait_idle" }]);
-    const workspace = taskPromptMarkdown(task);
-    assert.ok(workspace.includes(send));
-    assert.doesNotMatch(workspace, /\{\{task\}\}/);
-    for (const { cognitive_baseline } of contracts) assert.ok(!workspace.includes(cognitive_baseline.id));
+    const open = loadTask(dir + "-open");
+    const instruction = (name: string) => readFileSync(join(root, "_shared/prompts", name + ".md"), "utf8").trim();
+    for (const [variant, name] of [[task, "cognitive"], [open, "open"]] as const) {
+      assert.deepEqual(variant.turns, [{ send: instruction(name) + "\n\n" + send, then: "wait_idle" }]);
+      const workspace = taskPromptMarkdown(variant);
+      assert.ok(workspace.includes(variant.turns[0].send));
+      assert.doesNotMatch(workspace, /\{\{task\}\}/);
+      for (const { cognitive_baseline } of contracts) assert.ok(!workspace.includes(cognitive_baseline.id));
+    }
+    assert.match(task.turns[0].send, /non-neural computational cognitive model/);
+    assert.match(open.turns[0].send, /free to choose any modeling approach/);
+    assert.doesNotMatch(taskPromptMarkdown(open), /non-neural|Fit a cognitive mechanism|psychological meaning/);
+    assert.deepEqual({ ...open.meta, id: task.meta.id, createdAt: task.meta.createdAt }, task.meta);
+    assert.deepEqual(open.scorers, task.scorers);
+    const openSpec = JSON.parse(readFileSync(join(open.dir, "contract.json"), "utf8"));
+    assert.equal(openSpec.task_id, open.meta.id);
+    assert.deepEqual({ ...openSpec, task_id: task.meta.id }, contract);
+    assert.equal(contract.max_parameters, 100000);
+    assert.deepEqual(contract.model_seeds, [0, 1, 2]);
     for (const requirement of ["fit-data", "holdout-data", "run.py valid", "predict_next", "257", "EOS",
       "mean_response_nll", "report.md", "seed-0", "seed-1", "seed-2"]) {
       assert.ok(send.includes(requirement), requirement);
@@ -47,14 +61,16 @@ test("turn templates use literal substitution and reject paths, linked files and
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(dir, "task.yaml"), "id: task\ndomain: test\nsummary: Test prompt\nexpected_artifacts: [report.md]\n");
     const template = join(folder, "test.md");
-    function load(templateName?: string, send = "literal $&") {
-      writeFileSync(join(dir, "prompt/turns.yaml"), JSON.stringify([{ template: templateName, send }]));
+    function load(templateName?: string, send = "literal $&", instruction?: string) {
+      writeFileSync(join(dir, "prompt/turns.yaml"), JSON.stringify([{ template: templateName, send, instruction }]));
       return loadTask(dir).turns[0].send;
     }
     assert.equal(load(), "literal $&");
     writeFileSync(template, "before {{task}} after\n");
     assert.equal(load("test"), "before literal $& after");
     assert.throws(() => load("../test"), /template name/);
+    assert.throws(() => load("test", "text", "../test"), /template name/);
+    assert.throws(() => load("test", "text", "test"), /invalid prompt instruction/);
     assert.throws(() => load("test", "   "), /nonempty/);
     symlinkSync(template, join(folder, "link.md"));
     assert.throws(() => load("link"), /regular file/);

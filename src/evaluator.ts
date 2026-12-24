@@ -16,13 +16,26 @@ export interface EvaluatorLock {
   public_equivalent_sha256?: string[];
 }
 
-/** Only the selected Psych-101 panel has a private byte-level scorer. */
-export function isPsych101Panel(task: Task): boolean {
-  if (task.meta.domain !== "psychology-behavior" || task.meta.version !== "0.6-byte-next-v1") return false;
+/** Each pair has two submission identities and one published set of participant splits. */
+export function psych101SourceId(task: Task): string | undefined {
+  if (task.meta.domain !== "psychology-behavior" || task.meta.version !== "0.7-byte-next-v1") return;
   const panel = join(dirname(task.dir), "six-domain-selection.csv");
-  if (!existsSync(panel)) return false;
-  const ids = readFileSync(panel, "utf8").trim().split(/\r?\n/).slice(1).map(row => row.split(",")[1]);
-  return ids.length === 6 && new Set(ids).size === 6 && ids.includes(task.meta.id);
+  if (!existsSync(panel)) return;
+  const [header, ...rows] = readFileSync(panel, "utf8").trim().split(/\r?\n/);
+  const columns = header.split(",");
+  const pairs = new Map<string, string>();
+  for (const row of rows) {
+    const fields = row.split(",");
+    const id = fields[columns.indexOf("task_id")], open = fields[columns.indexOf("open_task_id")];
+    if (!/^psych101-[a-z0-9-]+$/.test(id) || open !== id + "-open") return;
+    pairs.set(id, id);
+    pairs.set(open, id);
+  }
+  if (rows.length === 6 && pairs.size === 12) return pairs.get(task.meta.id);
+}
+
+export function isPsych101Panel(task: Task): boolean {
+  return psych101SourceId(task) !== undefined;
 }
 
 export function readEvaluatorLock(task: Task): EvaluatorLock {
@@ -206,7 +219,7 @@ export async function prepareEvaluatorData(task: Task, output: string, options: 
   const cache = options.psych101Splits === undefined ? evaluatorCacheRoot(task, options.cacheRoot, [root])
     : assertEvaluatorLocation(options.psych101Splits, task, [root]);
   const sourceFile = (file: EvaluatorFile) => options.psych101Splits === undefined
-    ? cachePathFor(file.sha256, cache) : join(cache, task.meta.id, file.path);
+    ? cachePathFor(file.sha256, cache) : join(cache, psych101SourceId(task)!, file.path);
   const support = evaluatorSupportDatasets(task);
   if (options.fetch && support.length) await resolveManifest({ datasets: support }, { cacheRoot: cache, onProgress: options.onProgress });
   if (existsSync(root)) {

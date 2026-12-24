@@ -9,7 +9,7 @@
   "behavior_baselines_version": "behavior-baselines-v1",
   "cognitive_baseline": {
     "id": "RescorlaWagner",
-    "sha256": "904740dc591ea6e624ed0193a3de712a7c36a090ede11c8b47e64b9703a9d090"
+    "sha256": "386ae3ef7b7bab0c1a01962bf7504a9e411d0dcf64a6efb9fd670cfd6dfab913"
   },
   "split_seed": "development-split-0",
   "splits": {

@@ -1,4 +1,5 @@
 - template: cognitive-modeling-v1
+  instruction: cognitive
   then: wait_idle
   send: |-
     ### Two decisions in a space treasure hunt

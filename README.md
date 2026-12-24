@@ -5,7 +5,7 @@
 <p><strong>Evaluating AI agents on neuroscience and behavioral research tasks.</strong></p>
 
 <p>
-  <strong>v1 task collection</strong> &nbsp;·&nbsp; <strong>118 tasks</strong> &nbsp;·&nbsp; <strong>7 data categories</strong>
+  <strong>v1 task collection</strong> &nbsp;·&nbsp; <strong>124 tasks</strong> &nbsp;·&nbsp; <strong>7 data categories</strong>
 </p>
 
 <p>
@@ -30,6 +30,7 @@ Each task provides a research question, data access, an environment, a submissio
 
 ## Project news
 
+- **December 2026.** [Six Psych-101 experiments](tasks/psychology/panel-prompts.md) now have paired cognitive and open modeling tasks. The two conditions share data and grading. The six new tasks bring the v1 collection to 124 tasks and the development catalog to 136 runnable tasks including Brain-Score.
 - **v1 collection · October–November 2026.** The expansion adds 114 tasks across EEG, psychology, mouse behavior, MRI, connectomics, and invasive recordings. Together with four retained v0 tasks, the collection contains 118 tasks across seven categories. The update includes unified public downloads and separate private evaluation workflows. See the [task suite](#task-suite).
 - **July 2026.** BrainPilotBench-v0 became open source with four neuroscience tasks and an agent-independent evaluation framework. Its [reference results](#brainpilotbench-v0-results) remain available.
 
@@ -38,13 +39,13 @@ Each task provides a research question, data access, an environment, a submissio
 | Data category | Tasks | Research problems |
 |---|---:|---|
 | [EEG](tasks/eeg/README.md) | 25 | Motor imagery, evoked responses, sleep staging, and other scalp-EEG classification problems |
-| [Psychology](tasks/psychology/README.md) | 76 | Models of participants' choices and responses |
+| [Psychology](tasks/psychology/README.md) | 82 | Models of participants' choices and responses |
 | [Mouse behavior](tasks/animal-behavior/README.md) | 6 | CalMS21 behavior classification and transfer, MABe22 representation evaluation and supervised behavior segmentation, and SAM2Mice identity tracking |
 | MRI | 2 | [Structural-MRI age prediction](tasks/mri/brain-age-mri/README.md) and [fMRI tonic-pain prediction](tasks/mri/tops-fmri/README.md) |
 | [Connectomics](tasks/connectomics/celegans-structure-function-divergence/README.md) | 1 | Anatomical connectivity and measured signal propagation in C. elegans |
 | [Calcium imaging](tasks/calcium-imaging/neuro-rsc-place-cell/README.md) | 1 | Place-cell analysis and decoding from calcium imaging and behavior |
 | [Invasive recordings](docs/invasive-task-preparation.md) | 7 | Finger movement, film conditions, motor output, handwriting, and birdsong from ECoG, sEEG, and intracortical recordings |
-| **Total** | **118** | **114 additions and four retained v0 tasks** |
+| **Total** | **124** | **120 additions and four retained v0 tasks** |
 
 ### Example tasks
 
@@ -57,7 +58,7 @@ Each task provides a research question, data access, an environment, a submissio
 ### Evaluation status
 
 > [!IMPORTANT]
-> **Agent benchmark results for the 114 new v1 tasks are pending.**
+> **Agent benchmark results for the 120 new v1 tasks are pending.**
 > Data checks and fixed-reference runs cover selected workflows. Published Agent results cover the four original v0 tasks.
 
 Individual task READMEs specify the splits, metrics, and validation evidence.
@@ -70,11 +71,11 @@ The Brain-Score research participant archive is planned for Hugging Face. Until 
 
 ### v1 data access
 
-Public data cover **117 of 118 tasks**, including all six mouse tasks.
+Public data cover **123 of 124 tasks**, including all six mouse tasks.
 Each hosted task uses `tasks/<category>/<task-id>/public/`, with revisions, sizes, and hashes pinned in its `data.lock`.
 H1 requires original-source preparation under its Data Use Agreement. Browse the [public Hugging Face collection](https://huggingface.co/datasets/BrainPilot-Bench/Tasks-Data-Public/tree/main/tasks).
 
-Hosted private evaluator packages cover 35 tasks. Six [Psych-101 tasks](tasks/psychology/local-data-isolation.md#private-test-scoring) use locally prepared Test files. Three retained tasks use legacy private routes.
+Hosted private evaluator packages cover 35 tasks. Twelve [Psych-101 tasks](tasks/psychology/local-data-isolation.md#private-test-scoring) use locally prepared Test files. Three retained tasks use legacy private routes.
 Evaluator-only inputs stay outside Agent workspaces. See the [data preparation guide](docs/data-preparation.md) and [private evaluation guide](docs/private-evaluation.md).
 
 ## Quick start

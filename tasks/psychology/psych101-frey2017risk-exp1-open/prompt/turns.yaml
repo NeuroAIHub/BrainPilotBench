@@ -1,0 +1,13 @@
+- template: cognitive-modeling-v1
+  instruction: open
+  then: wait_idle
+  send: |-
+    ### Balloon inflation and collection
+
+    In `frey2017risk/exp1.csv`, a participant earns points over a series of balloons. For each response, predict whether the participant will pump the current balloon once more or collect its points. A balloon can require many predictions.
+
+    1. The opening instructions assign one key to pumping and another to collecting. Each numbered balloon starts with zero uncollected points. There are up to 30 balloons in the public histories. Follow the headings actually present.
+    2. Each pump is a separate action. A successful pump adds one point to the current balloon. If another decision follows on the same balloon, those points are still at stake. The participant cannot see the burst point in advance.
+    3. Collecting banks the current points and ends that balloon. If a pump bursts it, the uncollected points for that balloon are lost. Previously banked points remain. The next balloon starts a new round.
+
+    The transcript can place many marked keys after a single `You press`. Predict every key, including the pump that causes an explosion. The explosion and the amount collected are feedback that appears after the decision. A burst ends the round without an additional collect response.

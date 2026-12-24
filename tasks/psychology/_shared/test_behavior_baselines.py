@@ -99,8 +99,86 @@ class Baselines(unittest.TestCase):
     def write_split(self, root, name, exp, records):
         raw = "".join(json.dumps(dict(participant=p, text=t, experiment=exp)) + "\n" for p, t in records).encode()
         (root / (name + ".jsonl")).write_bytes(raw)
-        return {"sha256": hashlib.sha256(raw).hexdigest(), "rows": len(records),
+        return {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw), "rows": len(records),
                 "responses": sum(t.count("<<") for _, t in records)}
+
+    def test_binary_lottery_gain_is_separate_from_full_byte_score(self):
+        class Worker:
+            def __init__(self, stage, seed, image):
+                self.draw = (0.1, 0.2, 0.3)[seed]
+
+            def request(self, q, deadline):
+                if q["op"] == "new_participant":
+                    return {"ready": True}
+                p = [0.0] * 257
+                if q["step"]:
+                    p[256], p[0] = 0.8, 0.2
+                elif q["response_id"] == 2:
+                    p[ord("B")], p[ord("D")] = 0.25, 0.75
+                else:
+                    p[ord("B")], p[ord("D")], p[ord("X")] = self.draw, 0.5-self.draw, 0.5
+                return {"response_id": q["response_id"], "step": q["step"], "probabilities": p}
+
+            def close(self):
+                pass
+
+        text = ("lotteries by pressing B or D. You can stop sampling by pressing X.\n"
+                "You encounter a new choice problem:\nYou press <<B>> and observe 4.0 points.\n"
+                "You press <<X>> to stop sampling and then press <<D>>.")
+        ref = {"id": "RescorlaWagner", "version": c.VERSION, "parameters": {
+            "alpha_positive": 0.5, "alpha_negative": 0.3, "initial": 0, "weights": [1, 2, 0]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            spec = {"experiment_id": b.WULFF, "task_id": "lottery", "behavior_baselines_version": b.VERSION,
+                    "response_space_profile": "byte_next_v1", "cognitive_baseline": {"id": ref["id"]},
+                    "splits": {"train": self.write_split(data, "train", b.WULFF, [(p, text) for p in "abc"]),
+                               "valid": self.write_split(data, "valid", b.WULFF, [("new", text)])}}
+            with (patch.object(b, "cognitive_reference", return_value=ref),
+                  patch.object(score_isolated, "stage_required", return_value="hash")):
+                flat, detail = score_isolated.score_split(data, data, spec, "", split="valid", worker_factory=Worker)
+        full = -sum(math.log(p*0.5*0.75*0.8**3) for p in (0.1, 0.2, 0.3))/9
+        binary = -sum(math.log(p/0.5*0.75*0.8**2) for p in (0.1, 0.2, 0.3))/6
+        rw = (math.log(2) + math.log1p(math.exp(4)))/2
+        self.assertEqual((flat["responses"], flat["cognitive_responses"]), (3, 2))
+        self.assertEqual(detail["behavior_baselines"]["cognitive_responses"], 2)
+        self.assertAlmostEqual(flat["mean_response_nll"], full)
+        self.assertAlmostEqual(flat["lottery_model_nll"], binary)
+        self.assertAlmostEqual(flat["chance_nll"], (2*math.log(3)+math.log(2))/3)
+        self.assertAlmostEqual(flat["base_rate_nll"], (2*math.log(7/3)+math.log(4/3))/3)
+        self.assertAlmostEqual(flat["nll_gain_over_base_rate"], flat["base_rate_nll"] - full)
+        self.assertAlmostEqual(flat["cognitive_nll"], rw)
+        self.assertAlmostEqual(flat["nll_gain_over_cognitive"], rw - binary)
+        self.assertNotIn("legal_nll_gain_over_cognitive", flat)
+
+    def test_lottery_zero_choice_mass_is_not_replaced_by_chance(self):
+        keys = {"T": "lottery1", "U": "lottery2", "X": "stop"}
+        p = [0.0] * 257
+        p[ord("X")] = 1.0
+        for key, expected in (("T", math.inf), ("X", None)):
+            event = ("sample_free", tuple(keys.values()), keys[key], "", keys)
+            self.assertEqual(score_isolated.lottery_loss(event, p, 0, 0), expected)
+
+    def test_memory_fit_includes_omissions_but_scoring_conditions_on_marked_keys(self):
+        text = ("N trials ago, press Y, otherwise press N. Block 0, N = 1:\n"
+                "You see the letter a. You see the letter A and press <<Y>>. "
+                "You see the letter c and press <<N>>. You see the letter C.")
+        states = c.states(b.reference_events(b.NBACK, text), c.Memory())
+        self.assertEqual([(a, s) for _, _, a, s in states],
+                         [("nothing", 1), ("match", 0), ("nonmatch", 1), ("nothing", 0)])
+        ref = {"id": "Rational", "experiment": b.NBACK, "version": c.VERSION,
+               "parameters": {"theta": [[math.log(3), 0, 5], [0, math.log(2), 4], [0, 0, 0]]}}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(b, "cognitive_reference", return_value=ref):
+            data = Path(tmp)
+            spec = {"experiment_id": b.NBACK, "task_id": "memory", "cognitive_baseline": {"id": ref["id"]},
+                    "splits": {"train": self.write_split(data, "train", b.NBACK, [(p, text) for p in "abc"]),
+                               "valid": self.write_split(data, "valid", b.NBACK, [("new", text)])}}
+            report = b.evaluate(data, spec, b.fit(data, spec), "valid", by_participant=True)
+        self.assertEqual((report["responses"], report["cognitive_responses"], report["nback_displays"]), (2, 2, 4))
+        self.assertAlmostEqual(report["cognitive_nll"], -(math.log(3/4) + math.log(2/3)) / 2)
+        expected = (2 * math.log(3 + math.exp(4)) - 4 - math.log(2)
+                    + 2 * math.log(4 + math.exp(5)) - 5 - math.log(3))
+        self.assertAlmostEqual(report["by_participant"][0]["nback_display_sum_nll"], expected)
+        self.assertAlmostEqual(report["nback_display_nll"], expected / 4)
 
     def test_grid_lapse_normalizes_and_does_not_renormalize_revisits(self):
         counts = {b.CELLS[0]: 7, b.CELLS[-1]: 1}
@@ -361,7 +439,7 @@ class CognitiveModels(unittest.TestCase):
         altered = b.events(b.NAV, intro + trip + here + "<<Z>>.")
         self.assertEqual(first, next(c.states(altered, c.Navigation()))[-1])
 
-    def test_rational_balloon_has_no_access_to_burst_point(self):
+    def test_rational_balloon_uses_one_row_regardless_of_pump_count_or_outcome(self):
         intro = "pump up the balloon by pressing X or stop pumping up the balloon by pressing Y.\n"
         first = "Balloon 1:\nYou press " + "<<X>> " * 65
         second = "Balloon 2:\nYou press <<Y>>."
@@ -370,15 +448,17 @@ class CognitiveModels(unittest.TestCase):
         def states(outcome):
             return [state for *_, state in c.states(b.events(exp, intro + first + outcome + second), c.Balloon())]
 
-        self.assertEqual(states("it explodes.\n"), [0] * 64 + [1, 0])
-        self.assertEqual(states("<<Y>>. You collect.\n"), [0] * 64 + [1, 1, 0])
+        self.assertEqual(states("it explodes.\n"), [0] * 66)
+        self.assertEqual(states("<<Y>>. You collect.\n"), [0] * 67)
 
     def test_rational_table_uses_the_ideal_action_row(self):
-        params = {"theta": [[math.log(3), 0], [0, math.log(4)]]}
-        for cls, first, second in ((c.Balloon, "pump", "collect"), (c.Memory, "match", "nonmatch")):
-            for row, p in enumerate((0.75, 0.2)):
-                self.assertAlmostEqual(math.exp(-cls.loss(params, row, "choice", first)), p)
-                self.assertAlmostEqual(math.exp(-cls.loss(params, row, "choice", second)), 1 - p)
+        params = {"theta": [[math.log(3), 0, 0], [0, math.log(4), 0], [0, 0, 0]]}
+        for row, p in enumerate((0.75, 0.2)):
+            full = [math.exp(-c.Memory.loss(params, row, "choice", a)) for a in c.Memory.actions]
+            self.assertAlmostEqual(sum(full), 1)
+            self.assertGreater(full[2], 0)
+            conditional = c.Memory.loss(params, row, "choice", "match", ("match", "nonmatch"))
+            self.assertAlmostEqual(math.exp(-conditional), p)
 
     def test_n_back_keeps_unmarked_letters_and_resets_blocks(self):
         text = ("N trials ago, press W, otherwise press D.\nBlock 1, N = 2:\n"
@@ -405,23 +485,39 @@ class CognitiveModels(unittest.TestCase):
         params = {"alpha_positive": 0.5, "alpha_negative": 0.25, "initial": 2.0, "weights": [1, 2, 3]}
         events = b.events(b.WULFF, intro + problem * 2)
         states = [s for *_, s in c.states(events, c.Lotteries(params))]
-        self.assertEqual(states[0], (2, 2, 2))
-        self.assertEqual(states[1], (2, 8, 2))  # B value 3 + stickiness 2 + one prior draw 3
-        self.assertEqual(states[2][:2], (2, 6))  # stop breaks the repetition
+        self.assertEqual(states[0], (2, 2))
+        self.assertIsNone(states[1])  # no stop target or transition in binary RW
+        self.assertEqual(states[2], (2, 8))  # B value 3 + stickiness 2 + one prior draw 3
         self.assertEqual(states[0], states[3])
-        for phase, actions in [
-            ("sample_free", ("lottery1", "lottery2", "stop")),
-            ("sample_fixed", ("lottery1", "lottery2")),
-            ("final", ("lottery1", "lottery2")),
-        ]:
-            denom = math.exp(8) + (len(actions) - 1) * math.exp(2)
-            for i, action in enumerate(actions):
-                self.assertAlmostEqual(c.Lotteries.loss(params, states[1], phase, action),
-                                       math.log(denom) - states[1][i])
+        for phase in ("sample_free", "sample_fixed", "final"):
+            for i, action in enumerate(c.LOTTERY_ACTIONS):
+                self.assertAlmostEqual(c.Lotteries.loss(params, states[2], phase, action),
+                                       math.log(math.exp(8) + math.exp(2)) - states[2][i])
         model = c.Lotteries(params)
-        model.observe("new choice problem", {}, None)
-        after_loss = model.observe("and observe -6 points", {}, "lottery1")
-        self.assertEqual(after_loss, (5, 2, 2))
+        model.observe((True, None), {}, None)
+        after_loss = model.observe((False, -6), {}, "lottery1")
+        self.assertEqual(after_loss, (5, 2))
+
+    def test_stop_does_not_replace_the_last_lottery_or_drop_feedback(self):
+        intro = "lotteries by pressing X or Z. "
+        free = "stop sampling by pressing Y. "
+        fixed = "After sampling 2 times, you have to choose. "
+        start = "You encounter a new choice problem:\n"
+        draws = "You press <<X>> and observe 0 points. You press <<Z>> and observe -2 points. "
+        end = "You press <<Y>> to stop sampling and then press <<Z>>."
+        paid = "You are asked to choose one lottery for real and you press <<Z>>."
+        ref = {"id": "RescorlaWagner", "parameters": {"alpha_positive": 0.6, "alpha_negative": 0.2,
+                                                       "initial": 1.0, "weights": [1, 2, 0.5]}}
+
+        def losses(body):
+            return [loss for *_, loss in c.scored_events(b.events(b.WULFF, intro + body), ref)]
+
+        a = losses(free + start + draws + end)
+        fixed_losses = losses(fixed + start + draws + paid)
+        self.assertEqual(a, [*fixed_losses[:2], None, fixed_losses[-1]])
+        self.assertEqual(losses(free + start + end), [None, math.log(2)])
+        with self.assertRaisesRegex(ValueError, "Missing paying choice"):
+            losses(free + start + draws + "You press <<Y>>.")
 
     def test_grid_no_wraparound_and_normalized_including_revisits(self):
         board = "XXXXXX1" + "X" * 42
@@ -450,7 +546,7 @@ class CentaurLikelihoods(unittest.TestCase):
         import fit_centaur as fit
 
         def sequences():
-            return (b.events(exp, text) for text in texts)
+            return (b.reference_events(exp, text) for text in texts)
 
         def inspect(initial, objective):
             # Nonzero coefficients make differences in encoding or history visible.
@@ -466,7 +562,13 @@ class CentaurLikelihoods(unittest.TestCase):
             params = fit.fit(exp, sequences())
         ref = {"id": c.MODELS[exp], "experiment": exp, "parameters": params}
         losses = [loss for sequence in sequences() for *_, loss in c.scored_events(sequence, ref)]
-        self.assertEqual(len(losses), sum(t.count("<<") for t in texts))
+        if exp == b.WULFF:
+            self.assertEqual(losses.count(None), sum(t.count("to stop sampling and then press") for t in texts))
+            losses = [loss for loss in losses if loss is not None]
+        elif c.RATIONAL_TASKS.get(exp) is c.Memory:
+            self.assertEqual(len(losses), sum(t.count("You see the letter ") for t in texts))
+        else:
+            self.assertEqual(len(losses), sum(t.count("<<") for t in texts))
         self.assertAlmostEqual(self.batched, math.fsum(losses) / len(losses), places=12)
 
     def test_two_step_different_length_histories(self):
@@ -479,7 +581,7 @@ class CentaurLikelihoods(unittest.TestCase):
         b2 = trial("Q", "red", "R", "treasure")
         self.check(b.TWO_STEP, [a + a, b2 + b1 + b2 + a, b1 + a + b1])
 
-    def test_both_sampling_protocols_include_all_marked_choices(self):
+    def test_both_sampling_protocols_fit_only_lottery_choices(self):
         intro = "lotteries by pressing A or B. "
         start = "You encounter a new choice problem:\n"
         draws = "You press <<A>> and observe 7.0 points. You press <<B>> and observe -48.0 points. "

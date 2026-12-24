@@ -68,7 +68,7 @@ def main():
     def sequences():
         for pid, text in behavior.rows(train, spec, "train"):
             if pid in fit_ids:
-                yield behavior.events(exp, text)
+                yield behavior.reference_events(exp, text)
 
     model = cognitive.provenance(spec, fit_ids)
     if model["id"] in cognitive.LEGACY:

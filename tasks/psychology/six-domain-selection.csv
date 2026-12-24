@@ -1,7 +1,7 @@
-task_type,task_id,candidate_tasks,train_responses,valid_responses,total_responses
-Decision-making,psych101-frey2017risk-exp1,14,1196413,300561,1496974
-Memory,psych101-enkavi2019adaptivenback-exp1,8,160707,40114,200821
-Supervised learning,psych101-badham2017deficits-exp1,8,23920,5856,29776
-Multi-armed bandits,psych101-wulff2018sampling-exp1,25,824679,190570,1015249
-Markov decision processes,psych101-zorowitz2023data-exp1,15,44622,11256,55878
-Miscellaneous,psych101-hebart2023things-exp1,6,2082920,528320,2611240
+task_type,task_id,candidate_tasks,train_responses,valid_responses,total_responses,open_task_id
+Decision-making,psych101-frey2017risk-exp1,14,1196413,300561,1496974,psych101-frey2017risk-exp1-open
+Memory,psych101-enkavi2019adaptivenback-exp1,8,160707,40114,200821,psych101-enkavi2019adaptivenback-exp1-open
+Supervised learning,psych101-badham2017deficits-exp1,8,23920,5856,29776,psych101-badham2017deficits-exp1-open
+Multi-armed bandits,psych101-wulff2018sampling-exp1,25,824679,190570,1015249,psych101-wulff2018sampling-exp1-open
+Markov decision processes,psych101-zorowitz2023data-exp1,15,44622,11256,55878,psych101-zorowitz2023data-exp1-open
+Miscellaneous,psych101-hebart2023things-exp1,6,2082920,528320,2611240,psych101-hebart2023things-exp1-open

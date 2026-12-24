@@ -1,0 +1,24 @@
+# Public development splits and an owner-only local Test binding. No Test download.
+# Original public source provenance (no longer fetched by this lock):
+#   uri: hf://datasets/marcelbinz/Psych-101@611565c66395e2787cd7e3305149bb75dc138024/prompts_training.jsonl
+#   sha256: 7a370a94084acd6f73f20d6559214683cfadcab8a1f69e369df285ba75ccef01
+#   bytes: 859179475
+datasets:
+  - name: train.jsonl
+    scope: public
+    uri: hf://datasets/BrainPilot-Bench/Tasks-Data-Public@f50618208e3e748a8a16dfb6138e335f033d603c/tasks/psychology/psych101-badham2017deficits-exp1/public/train.jsonl
+    sha256: 857bbe097d50e0c2ac54706414ad0af241e303c0359a8a83385b6a7f27d0de9f
+    bytes: 1851180
+    format: jsonl
+  - name: valid.jsonl
+    scope: public
+    uri: hf://datasets/BrainPilot-Bench/Tasks-Data-Public@f50618208e3e748a8a16dfb6138e335f033d603c/tasks/psychology/psych101-badham2017deficits-exp1/public/valid.jsonl
+    sha256: 99cdd063b349063af8f09752b7710123894d476ac453a3ae25a3817ba3060436
+    bytes: 453497
+    format: jsonl
+  - name: test.jsonl
+    scope: private
+    uri: local://tasks/psychology/psych101-badham2017deficits-exp1-open/18b1ab7a61e0288285c888568d449b486f81b7d107397b10fdafb5e9cfc30b60/evaluator/test.jsonl
+    sha256: b4dba23d5f67c31d50507a8220c17710d0a21627b09cf14dcee587c157d6068a
+    bytes: 283208
+    format: jsonl

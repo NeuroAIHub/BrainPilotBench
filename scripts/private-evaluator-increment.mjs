@@ -76,7 +76,7 @@ function sourceCompatibility(root, path, previous, current) {
 // The receipt hash binds exactly four before/after pairs and their test.
 // Match the preceding bytes against the original publication and mouse
 // compatibility checks below. The hosted lock and data checks are unchanged.
-const PSYCH_RECEIPT_SHA = 'c5e07b879e65c6c19f1c7d4dea2e56f32e063d0d13361a3176239d38de5f7182';
+const PSYCH_RECEIPT_SHA = '7170eedbd217a2d3d8ad1f7723946c4b1d0e4ce93ebefef41fd1b99526029290';
 function precedingCoreHash(root, path, current) {
   const location = 'reports/psych101-evaluator-compatibility.json';
   if (!['src/cli.ts', 'src/evaluator.ts', 'src/private-score.ts', 'src/workflow.ts'].includes(path) ||

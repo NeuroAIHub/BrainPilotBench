@@ -9,7 +9,7 @@
   "behavior_baselines_version": "behavior-baselines-v1",
   "cognitive_baseline": {
     "id": "OOO16",
-    "sha256": "02452d00937d4adf7fb11255981eac2b5912b21a2f08296cd4d521a1530b41ef"
+    "sha256": "8878500e3ba4c06844f6a9a22a1749267d75afda4c89016dda0fafa4bdb36d1d"
   },
   "split_seed": "development-split-0",
   "splits": {

@@ -1,0 +1,16 @@
+- template: cognitive-modeling-v1
+  instruction: open
+  then: wait_idle
+  send: |-
+    ### Sampling lotteries and choosing for payment
+
+    In `wulff2018sampling/exp1.csv`, participants encounter pairs of monetary lotteries. Each new problem introduces a fresh pair whose possible outcomes and probabilities are initially unknown. Predict every recorded decision about which lottery to sample, when to finish sampling if that choice is available, and which lottery to play for payment.
+
+    1. Two keys identify the lotteries. A sample reveals a random outcome from the selected lottery only. That outcome becomes visible after the key press. Samples do not contribute to payment.
+    2. In **free sampling**, the participant may sample either lottery again or use a third key to stop. The stop key is a scored response. Only after that response does the transcript ask for the paying choice.
+    3. In **fixed sampling**, the instructions announce a total number of draws. The participant chooses a lottery for each draw. The final choice is requested directly when sampling ends. There is no stop key or extra stop response.
+    4. The **paying choice** uses one of the two lottery keys. A new draw from that lottery determines the payoff. The final response is the choice of lottery. The payoff itself is not a prediction target.
+
+    The same key can request a sample or commit to a lottery. Use the instructions and the wording visible before the current response to distinguish these decisions. The eventual number of freely chosen draws is unknown while sampling.
+
+    Include stops in the primary NLL and comparisons with chance and the human base rate. For the cognitive comparison only, report a second model NLL (`lottery_model_nll`) over the `cognitive_responses` lottery choices. Exclude stops. For each free draw, divide the predicted first-byte probability of the observed key by the sum for both lottery keys. Keep the usual EOS loss. Score fixed draws and paying choices as usual. Use these same predictions without giving the model advance notice of whether a participant will stop.

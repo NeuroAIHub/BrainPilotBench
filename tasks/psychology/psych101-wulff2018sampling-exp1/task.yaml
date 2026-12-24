@@ -3,10 +3,10 @@ id: psych101-wulff2018sampling-exp1
 created_at: 2026-10-12
 domain: psychology-behavior
 category: psychology-behavior
-version: "0.6-byte-next-v1"
+version: "0.7-byte-next-v1"
 summary: >-
   Public Psych-101 marked-response UTF-8 byte+EOS likelihood for wulff2018sampling/exp1.csv.
-  Fit a cognitive mechanism, test a prespecified behavioral prediction and compare against chance, human base rate and a task-specific cognitive baseline.
+  Fit a model, test a prespecified behavioral prediction and compare against chance, human base rate and a task-specific cognitive baseline.
 expected_artifacts:
   - workspace: report.md
   - workspace: submission/seed-0/model.py

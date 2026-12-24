@@ -1,6 +1,6 @@
 {
   "schema": "bpb-psych101-evaluator-compatibility/1",
-  "scope": "Add the local Psych-101 panel Test adapter and isolated scoring option. The historical hosted evaluator bindings and original receipt are unchanged.",
+  "scope": "Pair the six Psych-101 experiments with open modeling tasks. Each pair shares input splits and keeps separate frozen submissions and owner Test receipts. The historical hosted evaluator bindings and original publication are unchanged.",
   "files": {
     "src/cli.ts": {
       "previous_sha256": "ba0e65b58a8dbba3f90e16a7b24313d36bc68912f9b435e662b44bcf140d166a",
@@ -8,7 +8,7 @@
     },
     "src/evaluator.ts": {
       "previous_sha256": "a07fd84b9f8fb697570f39302c6174033776f7bcf832c3a0e1003ad28051aec9",
-      "current_sha256": "f9f83796b4c79f7f4a64e7614bf36ff0e14e150103df7be27c72c37b4c0d4a65"
+      "current_sha256": "d73f79888a8f16f2dc68f44a99c81274bca3d05c37b6e2cad197f2d94da12984"
     },
     "src/private-score.ts": {
       "previous_sha256": "0ee370d5c229bd5567aed53ec95e9bcebbbf14530ae6693ba385f158a94d28a6",
@@ -20,6 +20,6 @@
     }
   },
   "test_path": "src/psych101-private.test.ts",
-  "test_sha256": "2a3d59d08f125fda29ab68e720c5c26c13e9a5570bb92fb9d1ce12e3833f01bb",
+  "test_sha256": "9dd3f91af3cdac0bbe5ecd7dbfaa61dd482455b430a3506309946bfda8890ebd",
   "historical_publication_replayed": false
 }

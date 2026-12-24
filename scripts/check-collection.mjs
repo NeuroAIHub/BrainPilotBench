@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { discoverTaskDirs } from "../dist/discover.js";
 import { loadTask } from "../dist/loader.js";
 import { loadCategories } from "../dist/categories.js";
-import { isPsych101Panel, readEvaluatorLock } from "../dist/evaluator.js";
+import { isPsych101Panel, psych101SourceId, readEvaluatorLock } from "../dist/evaluator.js";
 import { readMouseAcceptance } from "./mouse-acceptance.mjs";
 import { validateTaskSchema } from "../dist/validate.js";
 import { readInvasiveCandidates, invasiveDomains, invasiveCatalogRow } from "./invasive-candidates.mjs";
@@ -286,7 +286,10 @@ if (catalog) {
           const publicDatasets = datasets.filter(d => d.scope === "public");
           const invasive = ["ieeg", "intracortical"].includes(domain);
           const dataCategory = invasive ? "invasive" : domain;
-          const canonicalPrefix = `tasks/${dataCategory}/${id}/public/`;
+          const sourceId = psych101SourceId(runnables.get(id).task);
+          const canonicalPrefix = `tasks/${dataCategory}/${sourceId ?? id}/public/`;
+          if (sourceId && entry.modeling_condition !== (id === sourceId ? "cognitive" : "open"))
+            fail(`catalog ${id}: incorrect modeling condition`);
           const hostedPublic = publicDatasets.length > 0 && publicDatasets.every(d => {
             const match = /^hf:\/\/datasets\/BrainPilot-Bench\/Tasks-Data-Public@([0-9a-f]{40})\/(.+)$/.exec(d.uri);
             return match && match[2].startsWith(canonicalPrefix);

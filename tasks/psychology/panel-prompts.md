@@ -1,8 +1,52 @@
-# Six-domain experiment prompts
+# Paired Psych-101 modeling tasks
 
-Each task has one English turn. Its `send` field describes the experiment, the response being predicted and what is observable at each decision. The [common template](_shared/prompts/cognitive-modeling-v1.md) defines the modeling objective, Fit and evaluation sequence, frozen submissions, scoring and deliverables. Edit the experiment in its own `prompt/turns.yaml` or the protocol once in the template.
+The [selection](six-domain-selection.csv) has one row per experiment. The original ID selects the [non-neural cognitive instruction](_shared/prompts/cognitive.md). Its `-open` partner selects the [unrestricted instruction](_shared/prompts/open.md). The [loader](../../src/loader.ts) prepends this paragraph to the [shared protocol](_shared/prompts/cognitive-modeling-v1.md), substituting the experiment description at `{{task}}`. Only the instruction differs within a pair. Both tasks use the same Fit, Holdout, Valid and owner Test participants, 100,000 fitted or pretrained scalars per seed, and seeds 0, 1 and 2.
 
-The [task loader](../../src/loader.ts) reads `template: cognitive-modeling-v1` and replaces the single `{{task}}` slot with the turn text. The runner and the generated `.bpb/TASK_PROMPT.md` use that expanded turn. The Markdown file also includes the task ID and summary. Turns without a template retain their existing behavior.
+| Domain | Cognitive | Open |
+| --- | --- | --- |
+| Decision-making | [`psych101-frey2017risk-exp1`](psych101-frey2017risk-exp1/README.md) | [`psych101-frey2017risk-exp1-open`](psych101-frey2017risk-exp1-open/README.md) |
+| Memory | [`psych101-enkavi2019adaptivenback-exp1`](psych101-enkavi2019adaptivenback-exp1/README.md) | [`psych101-enkavi2019adaptivenback-exp1-open`](psych101-enkavi2019adaptivenback-exp1-open/README.md) |
+| Supervised learning | [`psych101-badham2017deficits-exp1`](psych101-badham2017deficits-exp1/README.md) | [`psych101-badham2017deficits-exp1-open`](psych101-badham2017deficits-exp1-open/README.md) |
+| Multi-armed bandits | [`psych101-wulff2018sampling-exp1`](psych101-wulff2018sampling-exp1/README.md) | [`psych101-wulff2018sampling-exp1-open`](psych101-wulff2018sampling-exp1-open/README.md) |
+| Markov decision processes | [`psych101-zorowitz2023data-exp1`](psych101-zorowitz2023data-exp1/README.md) | [`psych101-zorowitz2023data-exp1-open`](psych101-zorowitz2023data-exp1-open/README.md) |
+| Miscellaneous | [`psych101-hebart2023things-exp1`](psych101-hebart2023things-exp1/README.md) | [`psych101-hebart2023things-exp1-open`](psych101-hebart2023things-exp1-open/README.md) |
+
+## Running a panel
+
+Build with `npm run build`. Fetch the six original IDs once with `node dist/cli.js fetch <task-id> --public`. Both conditions resolve the same content hashes. From the repository root, inspect the schedule without running an Agent.
+
+```sh
+panel=tasks/psychology/_shared/panel.py
+python3 "$panel" plan
+```
+
+For a command Agent, set `AGENT_IMAGE` and `AGENT_COMMAND` to the image and its entry command. The command runs in a separate offline Docker workspace for each task with one CPU and 6 GiB. `--jobs` controls concurrency. The launcher alternates which condition goes first and requires a fresh output directory.
+
+```sh
+python3 "$panel" run --out runs/panel-01 --agent my-agent --jobs 2 \
+  --image "$AGENT_IMAGE" --command "$AGENT_COMMAND"
+```
+
+For an externally isolated Agent, use `run --manual --out runs/panel-01 --agent my-agent` instead. Give each session only its own `workspaces/<task-id>` folder and follow `.bpb/TASK_PROMPT.md`. Stop the sessions and run `python3 "$panel" collect --out runs/panel-01`. The normal public workspace contains validation files. Access order is a research protocol. Use the [restricted Fit view](local-data-isolation.md) for experiments requiring physical separation.
+
+Both paths collect ordinary Bench bundles. The controller records a panel freeze after all twelve submissions are complete. It checks all artifact hashes before and after scoring. The scorer applies the same NLL calculation to each condition. It does not classify model architectures or assign compliance points.
+
+```sh
+python3 "$panel" score --out runs/panel-01 --inference-image "$IMAGE_ID"
+python3 "$panel" summary --out runs/panel-01 > runs/panel-01/valid.json
+```
+
+For [owner Test](local-data-isolation.md#private-test-scoring), prepare `$OWNER/<task-id>/evaluator` for each ID using the same source split root. Add `--evaluators "$OWNER"` to the score command and `--private` to the summary command. Keep Test results owner-only. Each summary retains the individual metrics, reports cognitive minus open NLL for each pair and gives both equal-experiment and response-weighted averages. A negative difference favors the cognitive condition. Incomplete or unmatched results cannot produce a panel average.
+
+## Behavior records
+
+The run directory keeps the execution plan, controller events under `history/`, frozen file hashes, workspaces and submission bundles. Inside the isolated Agent workspace, `behavior_baselines/run.py debug --script explore.py` runs one diagnostic. `train --script train.py` runs one process per seed. Scripts receive `FIT_PATH`. Training also receives `SEED` and `OUTPUT_DIR`. Run these commands with Python inside the Agent environment only. The owner never executes submitted training code.
+
+The workspace helper records phases, script revisions, exit codes and hashes at freeze and subsequent evaluation calls in `psych101_history/`. These records are Agent-controlled, may be incomplete when commands bypass the helper, and are excluded from grading. Keep the workspace private. Only analyze model choices and instruction following after the experiment.
+
+## Maintaining the pairs
+
+Edit the experiment in the original task's `prompt/turns.yaml`, then run `python3 tasks/psychology/_shared/sync_open.py` to refresh the generated open task folders. Use `--check` to detect drift. Shared instructions and protocol edits take effect on the next task load. After changing task metadata run `npm run build && npm run catalog:refresh`.
 
 ## Sources and representation
 
@@ -19,6 +63,6 @@ Use the study to establish what participants experienced. Use the published [Psy
 
 ## Review the Agent view
 
-After building the CLI, use [public preparation](README.md#run-a-public-task) with a fresh workspace and read `.bpb/TASK_PROMPT.md`. The six tasks omit the cognitive reference identity from the workspace copy of `public_data/spec.json` and the Fit, Holdout and Valid reports. The scorer still uses the original contract and frozen reference. Reference scores, action frequencies and split assignments are unchanged.
+After building the CLI, use [public preparation](README.md#run-a-public-task) with a fresh workspace and read `.bpb/TASK_PROMPT.md`. The twelve tasks omit the cognitive reference identity from the workspace copy of `public_data/spec.json` and the Fit, Holdout and Valid reports. The scorer still uses the original contract and frozen reference. Reports retain `cognitive_responses` so the submission can use the same denominator for each comparison.
 
 Use a fresh workspace if a previous setup wrote named references. The public repository contains implementation details for reproducibility. An Agent with access to that repository could still find those details. For experiments that require separation, expose only the intended workspace or the [restricted Fit view](local-data-isolation.md).
