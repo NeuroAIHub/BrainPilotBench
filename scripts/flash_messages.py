@@ -1,4 +1,8 @@
-"""Responses to Messages conversion for the isolated alignment tools."""
+"""Flash Messages and Responses conversion shared by isolated Bench clients.
+
+Callers specify their own allowed tools for every request and keep reasoning
+state for a single session. This module has no access to workspaces or API keys.
+"""
 
 from __future__ import annotations
 
@@ -413,3 +417,42 @@ def stream_events(response):
         yield emit("response.output_item.done", output_index=index, item=item)
     # Codex consumes the response.completed envelope; status still records truncation.
     yield emit("response.completed", response=response)
+
+
+def sse(message):
+    """Convert a non-streamed Messages response into an equivalent local SSE stream."""
+
+    def emit(kind, **fields):
+        payload = json.dumps(dict(type=kind, **fields), ensure_ascii=False)
+        return f"event: {kind}\ndata: {payload}\n\n".encode()
+
+    yield emit(
+        "message_start",
+        message=dict(
+            message, content=[], stop_reason=None, usage=dict(message["usage"], output_tokens=0)
+        ),
+    )
+    for i, block in enumerate(message["content"]):
+        kind = block["type"]
+        if kind == "tool_use":
+            start = dict(block, input={})
+            parts = [dict(type="input_json_delta", partial_json=json.dumps(block["input"]))]
+        elif kind in ("text", "thinking"):
+            start = {"type": kind, kind: ""}
+            parts = [{"type": kind + "_delta", kind: block[kind]}]
+            if "signature" in block:
+                parts.append(dict(type="signature_delta", signature=block["signature"]))
+        elif kind == "redacted_thinking":
+            start, parts = block, []
+        else:
+            raise ValueError("Unsupported Messages content block")
+        yield emit("content_block_start", index=i, content_block=start)
+        for delta in parts:
+            yield emit("content_block_delta", index=i, delta=delta)
+        yield emit("content_block_stop", index=i)
+    yield emit(
+        "message_delta",
+        delta=dict(stop_reason=message["stop_reason"], stop_sequence=None),
+        usage=message["usage"],
+    )
+    yield emit("message_stop")

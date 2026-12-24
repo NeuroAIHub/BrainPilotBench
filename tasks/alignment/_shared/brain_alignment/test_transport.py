@@ -21,6 +21,15 @@ class Adapter(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     broker.credentials()
 
+    def test_rejects_tools_outside_the_alignment_lab(self):
+        req = dict(model=broker.MODEL, input=[dict(role="user", content="task")])
+        for name in ("mcp__fit__python", "mcp__fit__write_file", "shell"):
+            with self.subTest(name=name), self.assertRaises(broker.tr.ProtocolError):
+                broker.tr.translate_request(
+                    dict(req, tools=[dict(type="function", name=name, parameters={})]),
+                    allowed_tools=frozenset(broker.NAMES),
+                )
+
     def test_malformed_arguments(self):
         for args in (None, "null", "[]", [], True, "{", '{"x":1,"x":2}'):
             self.assertEqual(broker.arguments(args), {})

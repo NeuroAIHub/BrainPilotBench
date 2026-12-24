@@ -64,6 +64,8 @@ Set `DEV_SHA` and `OWNER_SHA` to the respective trusted manifest digests. Keep n
 
 This runner covers the 12 iterative studies. Fixed-layer tasks and the earlier research pilots have their own protocols. All code for running clients, filtering tools, executing candidates and calculating official scores lives in this checkout. Only registration, archival verification and publication require a registry.
 
+The release fingerprint includes the shared [Flash protocol converter](../../scripts/flash_messages.py). Export a new release after changing it and verify the registry digest before issuing tickets.
+
 The client profiles are Codex 0.144.4 via the Responses-to-Messages adapter and Claude Code 2.1.195 via Messages and a local MCP bridge. Both use `deepseek-v4.1-flash` with the registered default reasoning setting. Receipts distinguish that setting from any actual outbound effort. The two allowed tools are `run_python` and `submit(source, report)`. A blank source reads the saved `/work/solution.py`. A final chat message cannot submit a solution.
 
 ### Offline checks

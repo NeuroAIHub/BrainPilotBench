@@ -11,50 +11,11 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from . import translator as tr
+from scripts import flash_messages as tr
 from .contract import require as need
 
 MODEL = tr.MODEL
 NAMES = ("run_python", "submit")
-
-
-def sse(message):
-    """Convert a non-streamed Messages response into an equivalent local SSE stream."""
-
-    def emit(kind, **fields):
-        payload = json.dumps(dict(type=kind, **fields), ensure_ascii=False)
-        return f"event: {kind}\ndata: {payload}\n\n".encode()
-
-    yield emit(
-        "message_start",
-        message=dict(
-            message, content=[], stop_reason=None, usage=dict(message["usage"], output_tokens=0)
-        ),
-    )
-    for i, block in enumerate(message["content"]):
-        kind = block["type"]
-        if kind == "tool_use":
-            start = dict(block, input={})
-            parts = [dict(type="input_json_delta", partial_json=json.dumps(block["input"]))]
-        elif kind in ("text", "thinking"):
-            start = {"type": kind, kind: ""}
-            parts = [{"type": kind + "_delta", kind: block[kind]}]
-            if "signature" in block:
-                parts.append(dict(type="signature_delta", signature=block["signature"]))
-        elif kind == "redacted_thinking":
-            start, parts = block, []
-        else:
-            raise ValueError("不支持的响应类型")
-        yield emit("content_block_start", index=i, content_block=start)
-        for delta in parts:
-            yield emit("content_block_delta", index=i, delta=delta)
-        yield emit("content_block_stop", index=i)
-    yield emit(
-        "message_delta",
-        delta=dict(stop_reason=message["stop_reason"], stop_sequence=None),
-        usage=message["usage"],
-    )
-    yield emit("message_stop")
 
 
 def append(path, **event):
@@ -271,7 +232,7 @@ class Broker(http.server.HTTPServer):
         if self.cx:
             msg = tr.response_from_message(msg, kinds, self.cache)
         if request.get("stream"):
-            return "text/event-stream", b"".join((tr.stream_events if self.cx else sse)(msg))
+            return "text/event-stream", b"".join((tr.stream_events if self.cx else tr.sse)(msg))
         return "application/json", json.dumps(msg).encode()
 
 

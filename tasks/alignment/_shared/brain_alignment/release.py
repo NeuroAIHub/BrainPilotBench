@@ -30,7 +30,11 @@ PROFILES = {
 
 def metadata():
     root = HERE.parents[3]
-    files = [root / "scripts/alignment_run.py", HERE.parents[1] / "panel-v1.json"]
+    files = [
+        root / "scripts/alignment_run.py",
+        root / "scripts/flash_messages.py",
+        HERE.parents[1] / "panel-v1.json",
+    ]
     files.extend(
         p for p in HERE.iterdir() if p.suffix in {".py", ".md"} and not p.name.startswith("test_")
     )
