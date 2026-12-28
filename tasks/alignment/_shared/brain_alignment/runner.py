@@ -65,7 +65,7 @@ def verify_version(binary, profile):
         need(output[0] == expected and "Claude Code" in " ".join(output), "wrong Claude Code version")
 
 
-def usage(d):
+def usage(d, model=MODEL):
     items = (
         [json.loads(line) for line in (d / "transport.jsonl").read_text().splitlines()]
         if (d / "transport.jsonl").exists()
@@ -74,16 +74,17 @@ def usage(d):
     counts = Counter()
     for item in items:
         if item["event"] == "response":
+            need(item["returned_model"] == model, "unexpected response model")
             counts.update(item["usage"])
     efforts = {item.get("sent_effort") for item in items if item["event"] == "request"}
     return dict(
-        returned_model=MODEL if counts else None,
+        returned_model=model if counts else None,
         token_counts=dict(counts),
         sent_effort=next(iter(efforts)) if len(efforts) == 1 else None,
     )
 
 
-def smoke(harness, cli):
+def smoke(harness, cli, model=MODEL):
     from .session import TOOLS
 
     seen = []
@@ -102,6 +103,7 @@ def smoke(harness, cli):
             TOOLS,
             call,
             mock=True,
+            model=model,
         )
         rows = [json.loads(line) for line in (d / "transport.jsonl").read_text().splitlines()]
         need(
@@ -149,7 +151,10 @@ def attempt(a, ticket, ref, root, key, peers):
         )
         signal.signal(signal.SIGALRM, timeout)
         signal.setitimer(signal.ITIMER_REAL, lab.remaining())
-        run_cli(ticket["profile"]["harness"], a.cli.resolve(), d, ticket["prompt"], TOOLS, lab.execute)
+        run_cli(
+            ticket["profile"]["harness"], a.cli.resolve(), d, ticket["prompt"], TOOLS,
+            lab.execute, model=ticket["profile"]["model"],
+        )
         kind = "completed"
     except broker.Interruption:
         kind = "upstream"
@@ -181,7 +186,7 @@ def attempt(a, ticket, ref, root, key, peers):
             lab.probe("after")
         except (RuntimeError, ValueError, OSError):
             result = "REVIEW"
-    counts = usage(d)
+    counts = usage(d, ticket["profile"]["model"])
     if seal.exists() and (not counts["returned_model"] or not counts["token_counts"]):
         result = "REVIEW"
     session = dict(
@@ -229,7 +234,7 @@ def start(a):
     )
     verify_version(a.cli.resolve(), ticket["profile"])
     resources.verify(a.data, ticket["target"], "development", a.manifest, ticket["development_manifest"])
-    broker.credentials()
+    broker.credentials(ticket["profile"]["model"])
     peers = [p for p in a.runtime.glob("run-*") if not p.is_symlink()]
     for ref in ticket["attempts"]:
         # A retry may follow a long call. Recheck both the release and binary

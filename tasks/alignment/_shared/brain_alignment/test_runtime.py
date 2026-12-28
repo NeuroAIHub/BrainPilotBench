@@ -100,6 +100,7 @@ class Contract(unittest.TestCase):
         for m in MODELS:
             self.assertTrue(prompt(m).startswith("# Brain-Score Alignment for " + m + "\n"))
             self.assertIn("no cumulative token budget", prompt(m))
+            self.assertIn("no limit on the number of calls to run_python", prompt(m))
             resources.records(m, records(m))
 
     def test_tools(self):
@@ -197,7 +198,11 @@ class Integration(unittest.TestCase):
             lab = Lab.create(root / "episode", "distilgpt2", u, root / "dev", root / "dev.json", dev)
             clock = read(lab.root / "clock.json")
             write(lab.root / "clock.json", dict(clock, calls=40), replace=True)
-            self.assertIn("No lab calls", lab.execute("run_python", {"code": "pass"})[1])
+            rc, text = lab.execute("run_python", {"code": "print('score 1')"})
+            self.assertEqual(rc, 0)
+            self.assertIn("calls used 41.", text)
+            self.assertNotIn("Prioritize", text)
+            self.assertEqual(read(lab.root / "clock.json")["calls"], 41)
             changed = SOURCE.replace("return layers[ref]", "return layers[ref] + len(layers[ref])")
             self.assertEqual(lab.execute("submit", dict(source=changed, report="test"))[0], 0)
             with self.assertRaises(sandbox.InvalidProgram):

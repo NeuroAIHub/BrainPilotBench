@@ -23,7 +23,7 @@ mkdir -m 700 "$WORK"
 ALIGNMENT_TEST_UIDS="$LAB_UID,$GRADE_UID" "$LAB_PY" -B -m unittest discover -s tasks/alignment/_shared
 ```
 
-Leaving the test UIDs unset runs the unprivileged cases. The integration cases use both numerical workers and synthetic inputs with a stub for the official metric. Set both CLI variables as shown below to enable client tests. They cover a changed seal, excess width, missing report, call limit and batch-dependent output.
+Leaving the test UIDs unset runs the unprivileged cases. The integration cases use both numerical workers and synthetic inputs with a stub for the official metric. Set both CLI variables as shown below to enable client tests. They cover a changed seal, excess width, missing reports, calls past 40 and batch-dependent output.
 
 For independent grading, make **two separate Python environments**. Install the corresponding requirements from this directory and make the matching Brain-Score source tree importable in each environment. The exact upstream revisions are in `panel-v1.json` under `upstream`. For language, preinstall the CPU build of PyTorch 2.6.0 from your approved distribution if available. Use an editable install of an already checked-out and reviewed tree, or install its dependencies offline from your approved wheelhouse. The adapter checks package versions and source digests before the official readout.
 
@@ -66,7 +66,7 @@ This runner covers the 12 iterative studies. Fixed-layer tasks and the earlier r
 
 The release fingerprint includes the shared [Flash protocol converter](../../scripts/flash_messages.py). Export a new release after changing it and verify the registry digest before issuing tickets.
 
-The client profiles are Codex 0.144.4 via the Responses-to-Messages adapter and Claude Code 2.1.195 via Messages and a local MCP bridge. Both use `deepseek-v4.1-flash` with the registered default reasoning setting. Receipts distinguish that setting from any actual outbound effort. The two allowed tools are `run_python` and `submit(source, report)`. A blank source reads the saved `/work/solution.py`. A final chat message cannot submit a solution.
+The client profiles are Codex 0.144.4 via the Responses-to-Messages adapter and Claude Code 2.1.195 via Messages and a local MCP bridge. Both support `deepseek-v4.1-flash` and `glm-5.3` with the registered default reasoning setting. For `local` and `smoke`, pass `--agent-model glm-5.3` to select GLM. Registered sessions take the model exclusively from the signed ticket. Receipts distinguish that setting from any actual outbound effort. The two allowed tools are `run_python` and `submit(source, report)`. A blank source reads the saved `/work/solution.py`. A final chat message cannot submit a solution.
 
 ### Offline checks
 
@@ -93,7 +93,7 @@ ROOT_ID=$("$LAB_PY" -IB scripts/alignment_run.py local --model "$MODEL" --harnes
   --exchange "$EXCHANGE" --key-file "$KEY_FILE")
 ```
 
-For an authorized live run only, set `HARNESS` to `codex` or `claude-code` and `CLI` to its executable. Supply `DEEPSEEK_API_URL` (HTTPS Messages endpoint) and `DEEPSEEK_API_KEY` only to the launcher. The broker gives the CLI a disposable loopback credential. Never give it the operator key, provider secret, grading inputs or access to the exchange.
+For an authorized live run only, set `HARNESS` to `codex` or `claude-code` and `CLI` to its executable. Supply the HTTPS Messages endpoint and key only to the launcher. Use `GLM_API_URL` and `GLM_API_KEY` for GLM, or `DEEPSEEK_API_URL` and `DEEPSEEK_API_KEY` for Flash. The broker gives the CLI a disposable loopback credential. Never give it the operator key, provider secret, grading inputs or access to the exchange.
 
 ```sh
 "$LAB_PY" -IB scripts/alignment_run.py start --run-id "$ROOT_ID" \
@@ -134,7 +134,7 @@ Start one fresh controller per session. Pass only the rendered prompt, tool defi
   --assemblies "$ASSEMBLIES" --out "$WORK/grade.json"
 ```
 
-Each session allows 45 minutes and 40 development calls with no cumulative token cap. An outer client should enforce the wall deadline even while waiting for a model response. Calls start fresh interpreters and share only the session workspace. The controller filters feedback to short aggregate lines. That heuristic does not guarantee de-identification. Keep development data and tool access within the authorized boundary.
+Each session allows 45 minutes with no cumulative token cap or development call count limit. Calls are counted for audit. Each development call retains the 100 CPU-second and 24 GiB limits. An outer client should enforce the wall deadline even while waiting for a model response. Calls start fresh interpreters and share only the session workspace. The controller filters feedback to short aggregate lines. That heuristic does not guarantee de-identification. Keep development data and tool access within the authorized boundary.
 
 Submission requires both functions and a nonempty report. The preflight uses development inputs at several batch sizes, including one. A rejected candidate may be corrected within the same session. Language widths must stay in 1–16,384 and visual widths in 1–524,288 per region. Once sealed, transfer only `lab.json`, `seal.json` and `submission/` to a private grader workspace if using a second host. Verify the seal against the operator's retained digest.
 

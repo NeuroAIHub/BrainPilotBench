@@ -15,6 +15,7 @@ from scripts import flash_messages as tr
 from .contract import require as need
 
 MODEL = tr.MODEL
+PROVIDERS = {MODEL: "DEEPSEEK", "glm-5.3": "GLM"}
 NAMES = ("run_python", "submit")
 
 
@@ -42,8 +43,9 @@ def check_status(status):
     need(status == 200, "provider rejected the request")
 
 
-def credentials():
-    url = urlsplit(os.environ["DEEPSEEK_API_URL"])
+def credentials(model=MODEL):
+    need(model in PROVIDERS, "unregistered agent model")
+    url = urlsplit(os.environ[PROVIDERS[model] + "_API_URL"])
     need(
         url.scheme == "https"
         and url.hostname
@@ -53,7 +55,7 @@ def credentials():
         and url.path.rstrip("/") in ("", "/v1", "/v1/messages"),
         "expected HTTPS Messages endpoint",
     )
-    key = os.environ["DEEPSEEK_API_KEY"]
+    key = os.environ[PROVIDERS[model] + "_API_KEY"]
     need(
         key and key.isascii() and key.isprintable() and not any(c.isspace() for c in key),
         "invalid provider credential",
@@ -62,7 +64,7 @@ def credentials():
 
 
 def upstream(native):
-    host, port, key = credentials()
+    host, port, key = credentials(native["model"])
     data = json.dumps(native, ensure_ascii=False, allow_nan=False).encode()
     c = http.client.HTTPSConnection(host, port, timeout=540, context=ssl.create_default_context())
     try:
@@ -122,7 +124,7 @@ def fake(n, native, prefix):
     ][n]
     return dict(
         type="message",
-        model=MODEL,
+        model=native["model"],
         id="msg_" + str(n),
         content=[b],
         role="assistant",
@@ -135,7 +137,9 @@ def fake(n, native, prefix):
 class Broker(http.server.HTTPServer):
     allow_reuse_address = False
 
-    def __init__(self, folder, harness, prompt, tools, execute, mock=False):
+    def __init__(self, folder, harness, prompt, tools, execute, mock=False, *, model=MODEL):
+        need(model in PROVIDERS, "unregistered agent model")
+        self.model = model
         self.dest = folder
         self.cx = harness == "codex"
         self.prefix = "" if self.cx else "mcp__lab__"
@@ -150,7 +154,7 @@ class Broker(http.server.HTTPServer):
         self.messages = set()
         self.interruption = None
         if not mock:
-            credentials()
+            credentials(model)
         super().__init__(("127.0.0.1", 0), Handler)
         self.url = "http://127.0.0.1:" + str(self.server_port)
         self.worker = threading.Thread(
@@ -162,7 +166,7 @@ class Broker(http.server.HTTPServer):
         append(self.dest / "transport.jsonl", **kw)
 
     def process(self, request):
-        need(request["model"] == MODEL, "wrong requested model")
+        need(request["model"] == self.model, "wrong requested model")
         if self.cx:
             request = dict(
                 request,
@@ -171,9 +175,10 @@ class Broker(http.server.HTTPServer):
             )
             if request.get("max_output_tokens") is None:
                 request.pop("max_output_tokens", None)
-            native, kinds = tr.translate_request(request, self.cache, allowed_tools=frozenset(NAMES))
+            native, kinds = tr.translate_request(request, self.cache, allowed_tools=frozenset(NAMES), model=self.model)
         else:
             native = dict(request, stream=False)
+        need(native["model"] == self.model, "changed agent model")
         allowed = {self.prefix + k for k in NAMES}
         need(
             {t["name"] for t in native["tools"]} == allowed and len(native["tools"]) == 2,
@@ -194,7 +199,7 @@ class Broker(http.server.HTTPServer):
         self.log(
             event="request",
             number=len(self.usage) + 1,
-            requested_model=MODEL,
+            requested_model=self.model,
             prompt_sha256=hashlib.sha256(self.prompt.encode()).hexdigest(),
             tools=sorted(allowed),
             max_tokens=native["max_tokens"],
@@ -203,7 +208,7 @@ class Broker(http.server.HTTPServer):
         )
         msg = fake(len(self.usage), native, self.prefix) if self.mock else upstream(native)
         need(
-            msg["model"] == MODEL and msg["type"] == "message" and msg["id"] not in self.messages,
+            msg["model"] == self.model and msg["type"] == "message" and msg["id"] not in self.messages,
             "wrong or duplicate provider reply",
         )
         self.messages.add(msg["id"])
@@ -221,7 +226,7 @@ class Broker(http.server.HTTPServer):
             "invalid token counts",
         )
         self.usage.append(usage)
-        self.log(event="response", returned_model=MODEL, usage=usage, stop_reason=msg["stop_reason"])
+        self.log(event="response", returned_model=self.model, usage=usage, stop_reason=msg["stop_reason"])
         for item in msg["content"]:
             if item.get("type") != "tool_use":
                 continue
@@ -230,7 +235,7 @@ class Broker(http.server.HTTPServer):
             if not item["input"]:
                 self.log(event="invalid_arguments", tool=item["name"])
         if self.cx:
-            msg = tr.response_from_message(msg, kinds, self.cache)
+            msg = tr.response_from_message(msg, kinds, self.cache, model=self.model)
         if request.get("stream"):
             return "text/event-stream", b"".join((tr.stream_events if self.cx else tr.sse)(msg))
         return "application/json", json.dumps(msg).encode()

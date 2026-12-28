@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tasks/alignment/_shared"), str(ROOT)]
-from brain_alignment import resources
+from brain_alignment import broker, resources
 from brain_alignment.contract import MODELS, modality, prompt
 from brain_alignment.session import TOOLS, Lab
 
@@ -36,6 +36,8 @@ def main():
     local.add_argument("--owner-sha256", required=True)
     local.add_argument("--retries", type=int, default=1)
     start = commands.add_parser("start")
+    for cmd in (local, smoke):
+        cmd.add_argument("--agent-model", choices=broker.PROVIDERS, default=broker.MODEL)
     for cmd in [local, start]:
         cmd.add_argument("--exchange", type=Path, required=True)
         cmd.add_argument("--key-file", type=Path, required=True)
@@ -122,8 +124,8 @@ def main():
     elif a.action == "smoke":
         from brain_alignment.runner import smoke
 
-        smoke("codex", a.codex.resolve())
-        smoke("claude-code", a.claude.resolve())
+        smoke("codex", a.codex.resolve(), a.agent_model)
+        smoke("claude-code", a.claude.resolve(), a.agent_model)
     elif a.action == "start":
         from brain_alignment.runner import start
 

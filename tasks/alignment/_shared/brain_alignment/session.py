@@ -8,7 +8,6 @@ from tempfile import TemporaryDirectory
 
 from . import resources, sandbox
 from .contract import (
-    CALLS,
     LANGUAGE,
     LIMITS,
     REGIONS,
@@ -178,8 +177,6 @@ class Lab:
             source = args["code"]
             if not source.strip() or len(source) > 256000:
                 return 1, "Expected a Python program."
-            if clock["calls"] >= CALLS:
-                return 1, "No lab calls remaining. Submit now."
             clock["calls"] += 1
             write(self.root / "clock.json", clock, replace=True)
             rc, log = sandbox.run(
@@ -192,8 +189,8 @@ class Lab:
                 source=source,
             )
             remaining = int(self.remaining())
-            reminder = f"Lab calls used {clock['calls']}/{CALLS}. {remaining}s left. Feature width 1..{self.limit}."
-            if clock["calls"] >= CALLS - 3 or remaining < 180:
+            reminder = f"Lab calls used {clock['calls']}. {remaining}s left. Feature width 1..{self.limit}."
+            if remaining < 180:
                 reminder += " Prioritize submitting your tested solution and report."
             return rc, aggregate(log, rc) + "\n" + reminder
         source, report = args["source"], args["report"]

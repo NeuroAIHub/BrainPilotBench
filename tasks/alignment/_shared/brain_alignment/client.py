@@ -30,10 +30,10 @@ def launch(cli, s, d, home):
             CLAUDE_CONFIG_DIR=str(home / ".claude"),
             ANTHROPIC_BASE_URL=s.url,
             ANTHROPIC_API_KEY=s.secret,
-            ANTHROPIC_MODEL=MODEL,
-            ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL,
-            ANTHROPIC_DEFAULT_SONNET_MODEL=MODEL,
-            ANTHROPIC_DEFAULT_OPUS_MODEL=MODEL,
+            ANTHROPIC_MODEL=s.model,
+            ANTHROPIC_DEFAULT_HAIKU_MODEL=s.model,
+            ANTHROPIC_DEFAULT_SONNET_MODEL=s.model,
+            ANTHROPIC_DEFAULT_OPUS_MODEL=s.model,
             CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
             DISABLE_TELEMETRY="1",
             DISABLE_AUTOUPDATER="1",
@@ -57,7 +57,7 @@ def launch(cli, s, d, home):
             "-p",
             "--bare",
             "--model",
-            MODEL,
+            s.model,
             "--tools",
             "",
             "--no-session-persistence",
@@ -271,7 +271,7 @@ def codex(p, s, d, home):
         2,
         "thread/start",
         dict(
-            model=MODEL,
+            model=s.model,
             modelProvider="lab",
             allowProviderModelFallback=False,
             cwd=str(home),
@@ -284,7 +284,7 @@ def codex(p, s, d, home):
             developerInstructions=DEV,
         ),
     )
-    need(info["model"] == MODEL, "unexpected Codex reply")
+    need(info["model"] == s.model, "unexpected Codex reply")
     tid = info["thread"]["id"]
     log(event="init", model=info["model"], provider=info.get("modelProvider"))
     call(
@@ -300,8 +300,8 @@ def codex(p, s, d, home):
     return tid
 
 
-def run_cli(harness, cli, d, prompt, tools, execute, *, mock=False):
-    broker = Broker(d, harness, prompt, tools, execute, mock)
+def run_cli(harness, cli, d, prompt, tools, execute, *, mock=False, model=MODEL):
+    broker = Broker(d, harness, prompt, tools, execute, mock, model=model)
     try:
         with tempfile.TemporaryDirectory(dir=d) as home:
             thread = launch(cli, broker, d, Path(home))

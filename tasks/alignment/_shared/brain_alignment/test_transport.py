@@ -21,6 +21,18 @@ class Adapter(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     broker.credentials()
 
+    def test_glm_uses_its_own_provider_and_rejects_flash(self):
+        with patch.dict("os.environ", GLM_API_URL="https://glm.invalid", GLM_API_KEY="fixture"):
+            self.assertEqual(broker.credentials("glm-5.3"), ("glm.invalid", None, "fixture"))
+            with self.assertRaises(ValueError):
+                broker.credentials("unregistered")
+        with tempfile.TemporaryDirectory() as tmp:
+            b = broker.Broker(Path(tmp), "codex", "task", [], None, True, model="glm-5.3")
+            self.addCleanup(b.server_close)
+            self.addCleanup(b.shutdown)
+            with self.assertRaisesRegex(ValueError, "wrong requested model"):
+                b.process(dict(model=broker.MODEL))
+
     def test_rejects_tools_outside_the_alignment_lab(self):
         req = dict(model=broker.MODEL, input=[dict(role="user", content="task")])
         for name in ("mcp__fit__python", "mcp__fit__write_file", "shell"):

@@ -50,6 +50,10 @@ class Files(unittest.TestCase):
             release.export(root / "bundle")
             info = wire.load(root / "bundle/release.json")
             self.assertEqual(len(info["tasks"]), 12)
+            self.assertIsNone(info["limits"]["calls"])
+            self.assertIsNone(info["limits"]["token_budget"])
+            self.assertEqual(info["limits"]["seconds"], 2700)
+            self.assertEqual(len(info["profiles"]), 4)
             for k, v in {
                 "release_sha256": "0" * 64,
                 "prompt": "other",
@@ -156,10 +160,11 @@ def simulate(a, case):
     "requires both local CLIs and two dedicated sandbox UIDs",
 )
 class CliTest(unittest.TestCase):
-    def exercise(self, harness, model, case):
+    def exercise(self, harness, model, case, agent=broker.MODEL):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             a = temporary_settings(root, model, harness)
+            a.agent_model = agent
             a.uid, grade_uid = map(int, os.environ["ALIGNMENT_TEST_UIDS"].split(","))
             a.cli = Path(os.environ["CODEX_BIN" if harness == "codex" else "CLAUDE_BIN"])
             a.data = root / "dev"
@@ -179,6 +184,7 @@ class CliTest(unittest.TestCase):
             rid = ref["run_id"]
             d = a.runtime / rid
             session = wire.load(d / "session.json")
+            self.assertEqual(session["returned_model"], agent)
             if case == "stop":
                 self.assertEqual(outcome, "STOPPED")
                 self.assertFalse((d / "episode/seal.json").exists())
@@ -249,6 +255,10 @@ class CliTest(unittest.TestCase):
     def test_both_clients_retry_and_grade(self):
         self.exercise("codex", "distilgpt2", "interruption")
         self.exercise("claude-code", "alexnet", "interruption")
+
+    def test_glm_both_clients(self):
+        self.exercise("codex", "distilgpt2", "normal", "glm-5.3")
+        self.exercise("claude-code", "alexnet", "normal", "glm-5.3")
 
     def test_voluntary_stop(self):
         self.exercise("claude-code", "alexnet", "stop")
