@@ -53,7 +53,7 @@ class Files(unittest.TestCase):
             self.assertIsNone(info["limits"]["calls"])
             self.assertIsNone(info["limits"]["token_budget"])
             self.assertEqual(info["limits"]["seconds"], 2700)
-            self.assertEqual(len(info["profiles"]), 4)
+            self.assertEqual(len(info["profiles"]), 8)
             for k, v in {
                 "release_sha256": "0" * 64,
                 "prompt": "other",
@@ -259,6 +259,11 @@ class CliTest(unittest.TestCase):
     def test_glm_both_clients(self):
         self.exercise("codex", "distilgpt2", "normal", "glm-5.3")
         self.exercise("claude-code", "alexnet", "normal", "glm-5.3")
+
+    def test_new_messages_arms(self):
+        self.exercise("codex", "distilgpt2", "normal", broker.KIMI)
+        self.exercise("claude-code", "alexnet", "normal", broker.KIMI)
+        self.exercise("claude-code", "distilgpt2", "normal", broker.OPUS)
 
     def test_voluntary_stop(self):
         self.exercise("claude-code", "alexnet", "stop")

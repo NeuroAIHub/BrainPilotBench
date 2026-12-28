@@ -27,7 +27,7 @@ from scripts.psych101_fit import SESSION_SECONDS, remaining
 TOOL = "mcp__fit__python"
 TOOLS = frozenset((TOOL, "mcp__fit__write_file", "mcp__fit__read_file"))
 LIMIT = 16 * 1024 * 1024
-TRANSLATOR_SHA = "00c60830bb10f6594062156933d180c85196516506bd0de43744e94f56c415cb"
+TRANSLATOR_SHA = "796991d7e5af5cfeed2b9bcb2ca39ec2aad2984dd854562bc731ff7c172d3fd4"
 
 
 @cache

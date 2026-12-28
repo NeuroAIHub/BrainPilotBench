@@ -13,7 +13,7 @@ import time
 import uuid
 
 MODEL = "deepseek-v4.1-flash"
-SUPPORTED_MODELS = frozenset((MODEL, "glm-5.3"))
+SUPPORTED_MODELS = frozenset((MODEL, "glm-5.3", "kimi-k3.1-pro"))
 MAX_OUTPUT = 32768
 NAME = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 CALL_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")

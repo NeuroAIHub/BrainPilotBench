@@ -66,7 +66,7 @@ This runner covers the 12 iterative studies. Fixed-layer tasks and the earlier r
 
 The release fingerprint includes the shared [Flash protocol converter](../../scripts/flash_messages.py). Export a new release after changing it and verify the registry digest before issuing tickets.
 
-The client profiles are Codex 0.144.4 via the Responses-to-Messages adapter and Claude Code 2.1.195 via Messages and a local MCP bridge. Both support `deepseek-v4.1-flash` and `glm-5.3` with the registered default reasoning setting. For `local` and `smoke`, pass `--agent-model glm-5.3` to select GLM. Registered sessions take the model exclusively from the signed ticket. Receipts distinguish that setting from any actual outbound effort. The two allowed tools are `run_python` and `submit(source, report)`. A blank source reads the saved `/work/solution.py`. A final chat message cannot submit a solution.
+The client profiles are Codex 0.144.4 via the Responses-to-Messages adapter and Claude Code 2.1.195 via Messages and a local MCP bridge. Both support `deepseek-v4.1-flash`, `glm-5.3` and `kimi-k3.1-pro` with the registered default reasoning setting. Codex also supports native Responses for `gpt-6.1-sol` with high reasoning. Claude Code also supports `claude-opus-5-5` at high effort under arm `claude-code__opus-5.5`. The broker verifies the registered model and effort on each request. For `local` and `smoke`, pass `--agent-model glm-5.3` to select GLM. Registered sessions take the model exclusively from the signed ticket. Receipts distinguish that setting from any actual outbound effort. The two allowed tools are `run_python` and `submit(source, report)`. A blank source reads the saved `/work/solution.py`. A final chat message cannot submit a solution.
 
 ### Offline checks
 
@@ -93,7 +93,7 @@ ROOT_ID=$("$LAB_PY" -IB scripts/alignment_run.py local --model "$MODEL" --harnes
   --exchange "$EXCHANGE" --key-file "$KEY_FILE")
 ```
 
-For an authorized live run only, set `HARNESS` to `codex` or `claude-code` and `CLI` to its executable. Supply the HTTPS Messages endpoint and key only to the launcher. Use `GLM_API_URL` and `GLM_API_KEY` for GLM, or `DEEPSEEK_API_URL` and `DEEPSEEK_API_KEY` for Flash. The broker gives the CLI a disposable loopback credential. Never give it the operator key, provider secret, grading inputs or access to the exchange.
+For an authorized live run only, set `HARNESS` to `codex` or `claude-code` and `CLI` to its executable. Supply the HTTPS Messages endpoint and key only to the launcher. Use `GLM_API_URL` and `GLM_API_KEY` for GLM, or `DEEPSEEK_API_URL` and `DEEPSEEK_API_KEY` for Flash. Kimi uses `KIMIK_API_URL` and `KIMIK_API_KEY`. GPT uses `GPT_API_URL` and `GPT_API_KEY` for Responses. Opus uses `CLAUDE_API_URL` and `CLAUDE_API_KEY` for Messages. Set `--retries 0` at registration for a single attempt. The broker gives the CLI a disposable loopback credential. Never give it the operator key, provider secret, grading inputs or access to the exchange.
 
 ```sh
 "$LAB_PY" -IB scripts/alignment_run.py start --run-id "$ROOT_ID" \

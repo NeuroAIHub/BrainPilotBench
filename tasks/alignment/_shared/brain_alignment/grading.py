@@ -38,7 +38,7 @@ def begin(folder, binding, key):
 def evaluate(a):
     # No model credential or API broker is needed in this process.
     for k in list(os.environ):
-        if k.startswith(("DEEPSEEK_", "GLM_", "ANTHROPIC_", "OPENAI_")):
+        if k.startswith(("DEEPSEEK_", "GLM_", "KIMIK_", "GPT_API_", "CLAUDE_API_", "ANTHROPIC_", "OPENAI_")):
             os.environ.pop(k)
     from . import evaluation, sandbox
 

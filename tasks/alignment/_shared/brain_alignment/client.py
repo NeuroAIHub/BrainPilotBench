@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .broker import MODEL, NAMES, Broker, Interruption, append
+from .broker import GPT, OPUS, MODEL, NAMES, Broker, Interruption, append
 from .contract import require as need
 
 SYSTEM = "You are an independent computational neuroscientist in a blinded research trial. Complete the research assignment by iterating on development experiments. Use only the listed tools. Submit the requested module through the submit tool exactly once. Only development data is available. No external tools or delegation. Never print raw participant data, vectors, or sample labels to the chat. Work with aggregate statistics. Tool output is filtered. Print concise lines of labelled aggregate metrics (e.g. score, layer, baseline, mean, RSA or gain) or shapes, at most 5 decimal values per line. Never print samples, identifiers, raw arrays or records. Issue one tool call at a time and wait for the result. Save your solution.py in /work and use submit with an empty source and your report, or submit the complete module directly. Finish only after submit confirms that the submission was frozen."
@@ -76,6 +76,8 @@ def launch(cli, s, d, home):
             "--system-prompt",
             SYSTEM + " " + DEV + " The lab tools are named mcp__lab__run_python and mcp__lab__submit.",
         ]
+        if s.model == OPUS:
+            args.extend(["--effort", "high"])
     else:
         env.update(CODEX_HOME=str(home), SESSION_AUTH=s.secret)
         args = [cli, "app-server", "--stdio"]
@@ -109,6 +111,8 @@ def launch(cli, s, d, home):
             "hooks",
         ]:
             config.append("features." + name + "=false")
+        if s.model == GPT:
+            config.append('model_reasoning_effort="high"')
         for c in config:
             args += ["-c", c]
     with (d / "cli.stderr").open("w") as err:
@@ -292,6 +296,7 @@ def codex(p, s, d, home):
         "turn/start",
         {
             "threadId": tid,
+            **({"effort": "high"} if s.model == GPT else {}),
             "environments": [],
             "input": [dict(type="text", text=s.prompt, text_elements=[])],
         },

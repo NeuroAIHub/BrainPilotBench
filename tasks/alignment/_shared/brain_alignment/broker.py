@@ -15,7 +15,23 @@ from scripts import flash_messages as tr
 from .contract import require as need
 
 MODEL = tr.MODEL
-PROVIDERS = {MODEL: "DEEPSEEK", "glm-5.3": "GLM"}
+GPT = "gpt-6.1-sol"
+OPUS = "claude-opus-5-5"
+KIMI = "kimi-k3.1-pro"
+PROVIDERS = {MODEL: "DEEPSEEK", "glm-5.3": "GLM", GPT: "GPT", OPUS: "CLAUDE", KIMI: "KIMIK"}
+
+
+def arm_id(harness, model):
+    need(harness in ("codex", "claude-code") and model in PROVIDERS, "unknown client or model")
+    need(model != GPT or harness == "codex", "GPT requires Codex")
+    need(model != OPUS or harness == "claude-code", "Opus requires Claude Code")
+    return harness + "__" + ("opus-5.5" if model == OPUS else model)
+
+
+def effort(model):
+    return "high" if model in (GPT, OPUS) else "default"
+
+
 NAMES = ("run_python", "submit")
 
 
@@ -52,8 +68,8 @@ def credentials(model=MODEL):
         and url.username is None
         and not url.query
         and not url.fragment
-        and url.path.rstrip("/") in ("", "/v1", "/v1/messages"),
-        "expected HTTPS Messages endpoint",
+        and url.path.rstrip("/") in ("", "/v1", "/v1/responses" if model == GPT else "/v1/messages"),
+        "expected HTTPS model endpoint",
     )
     key = os.environ[PROVIDERS[model] + "_API_KEY"]
     need(
@@ -68,29 +84,63 @@ def upstream(native):
     data = json.dumps(native, ensure_ascii=False, allow_nan=False).encode()
     c = http.client.HTTPSConnection(host, port, timeout=540, context=ssl.create_default_context())
     try:
-        c.request(
-            "POST",
-            "/v1/messages",
-            data,
-            {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"},
-        )
+        if native["model"] == GPT:
+            path = "/v1/responses"
+            headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
+        else:
+            path = "/v1/messages"
+            headers = {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
+        c.request("POST", path, data, headers)
         res = c.getresponse()
         check_status(res.status)
         body = res.read(16 * 1024**2 + 1)
         need(len(body) <= 16 * 1024**2, "oversized provider reply")
         if res.length:
             raise http.client.IncompleteRead(body)
+        if native["model"] == GPT and res.getheader("Content-Type", "").startswith("text/event-stream"):
+            return completed_response(body)
         return tr.strict_json(body)
     except (
-        TimeoutError,
-        ConnectionResetError,
-        ConnectionAbortedError,
+        OSError,
         http.client.RemoteDisconnected,
         http.client.IncompleteRead,
     ) as e:
         raise Interruption(type(e).__name__) from e
     finally:
         c.close()
+
+
+def completed_response(body):
+    """Check the terminal Responses envelope before delivering tool calls locally."""
+    for line in body.splitlines():
+        if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
+            continue
+        event = tr.strict_json(line[5:])
+        need(event.get("type") not in ("response.failed", "error"), "failed Responses exchange")
+        if event.get("type") in ("response.completed", "response.incomplete"):
+            return event["response"]
+    raise Interruption("incomplete Responses stream")
+
+
+def responses_request(request, prompt):
+    need(not request.get("previous_response_id") and not request.get("conversation"), "stateful request")
+    items = request["input"]
+    need(isinstance(items, list), "invalid Responses input")
+    start = next(
+        (i for i, item in enumerate(items) if item.get("role") == "user" and
+         any(b.get("text") == prompt for b in blocks([item]))), None
+    )
+    need(start is not None, "unregistered prompt")
+    need(all(t.get("type") == "function" for t in request["tools"]), "unexpected tool type")
+    # The pinned Codex client can emit null reasoning for a custom provider.
+    reasoning = dict(request.get("reasoning") or {})
+    need(reasoning.get("effort", "high") == "high", "GPT requires high reasoning")
+    reasoning["effort"] = "high"
+    return dict(
+        model=GPT, input=items[start:], instructions=request["instructions"], store=False,
+        reasoning=reasoning, stream=True, tools=request["tools"],
+        parallel_tool_calls=False, include=["reasoning.encrypted_content"],
+    )
 
 
 def blocks(messages):
@@ -139,6 +189,7 @@ class Broker(http.server.HTTPServer):
 
     def __init__(self, folder, harness, prompt, tools, execute, mock=False, *, model=MODEL):
         need(model in PROVIDERS, "unregistered agent model")
+        arm_id(harness, model)
         self.model = model
         self.dest = folder
         self.cx = harness == "codex"
@@ -165,6 +216,37 @@ class Broker(http.server.HTTPServer):
     def log(self, **kw):
         append(self.dest / "transport.jsonl", **kw)
 
+    def respond(self, native, stream):
+        self.log(event="request", number=len(self.usage)+1, requested_model=GPT,
+                 prompt_sha256=hashlib.sha256(self.prompt.encode()).hexdigest(),
+                 tools=sorted(NAMES), sent_effort="high", mock=self.mock)
+        if self.mock:
+            last = native["input"][-1]
+            test = fake(len(self.usage), dict(native, messages=[last]), "")
+            msg = tr.response_from_message(dict(test, model=MODEL), {}, self.cache)
+            msg["model"] = GPT
+        else:
+            msg = upstream(native)
+        need(msg["model"] == GPT and msg["object"] == "response" and msg["id"] not in self.messages
+             and msg["status"] in ("completed", "incomplete"), "wrong Responses reply")
+        self.messages.add(msg["id"])
+        counts = msg["usage"]
+        usage = {k:counts[k] for k in ("input_tokens", "output_tokens")}
+        cached = (counts.get("input_tokens_details") or {}).get("cached_tokens", 0)
+        need(all(type(v) is int and v >= 0 for v in (*usage.values(), cached))
+             and cached <= usage["input_tokens"], "invalid token counts")
+        usage["cache_read_input_tokens"] = cached
+        usage["input_tokens"] -= cached
+        self.usage.append(usage)
+        self.log(event="response", returned_model=GPT, usage=usage, stop_reason=msg["status"])
+        for part in msg["output"]:
+            need(part.get("type") in ("reasoning", "message", "function_call"), "unexpected response item")
+            if part["type"] == "function_call":
+                need(part["name"] in NAMES, "unexpected tool")
+        if stream:
+            return "text/event-stream", b"".join(tr.stream_events(msg))
+        return "application/json", json.dumps(msg).encode()
+
     def process(self, request):
         need(request["model"] == self.model, "wrong requested model")
         if self.cx:
@@ -175,7 +257,10 @@ class Broker(http.server.HTTPServer):
             )
             if request.get("max_output_tokens") is None:
                 request.pop("max_output_tokens", None)
-            native, kinds = tr.translate_request(request, self.cache, allowed_tools=frozenset(NAMES), model=self.model)
+            if self.model == GPT:
+                native = responses_request(request, self.prompt)
+            else:
+                native, kinds = tr.translate_request(request, self.cache, allowed_tools=frozenset(NAMES), model=self.model)
         else:
             native = dict(request, stream=False)
         need(native["model"] == self.model, "changed agent model")
@@ -184,12 +269,16 @@ class Broker(http.server.HTTPServer):
             {t["name"] for t in native["tools"]} == allowed and len(native["tools"]) == 2,
             "unexpected tools",
         )
+        if self.model == GPT:
+            return self.respond(native, request.get("stream"))
         need(
             any(
                 b.get("type") == "text" and b["text"] == self.prompt for b in blocks(native["messages"])
             ),
             "unregistered prompt",
         )
+        if self.model == OPUS:
+            need(native.get("output_config", {}).get("effort") == "high", "Opus requires high reasoning")
         # Messages requires a per-response field. Never deduct earlier usage.
         if native.get("max_tokens") is None:
             native["max_tokens"] = tr.MAX_OUTPUT

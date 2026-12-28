@@ -3,7 +3,7 @@
 import uuid
 
 from . import wire
-from .broker import MODEL, PROVIDERS
+from .broker import GPT, OPUS, MODEL, PROVIDERS, arm_id, effort
 from .contract import (
     HERE,
     LIMITS,
@@ -17,14 +17,15 @@ from .contract import (
 )
 
 PROFILES = {
-    h + "__" + agent: dict(
-        harness=h, model=agent, protocol=protocol, harness_version=version, reasoning_effort="default"
+    arm_id(h, agent): dict(
+        harness=h, model=agent, protocol="responses" if agent == GPT else protocol, harness_version=version, reasoning_effort=effort(agent)
     )
     for agent in PROVIDERS
     for h, version, protocol in (
         ("codex", "0.144.4", "responses-to-messages"),
         ("claude-code", "2.1.195", "messages"),
     )
+    if not ((agent == GPT and h != "codex") or (agent == OPUS and h != "claude-code"))
 }
 
 
@@ -84,7 +85,7 @@ def local(a):
     release = metadata()
     rid = "run-" + uuid.uuid4().hex[:12]
     spec = release["tasks"][a.model]
-    arm = a.harness + "__" + getattr(a, "agent_model", MODEL)
+    arm = arm_id(a.harness, getattr(a, "agent_model", MODEL))
     ticket = dict(
         scope="standalone",
         release_sha256=wire.fingerprint(release),
