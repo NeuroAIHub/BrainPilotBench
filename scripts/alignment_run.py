@@ -126,7 +126,7 @@ def main():
 
         if a.agent_model != broker.OPUS:
             smoke("codex", a.codex.resolve(), a.agent_model)
-        if a.agent_model != broker.GPT:
+        if a.agent_model not in broker.RESPONSES_MODELS:
             smoke("claude-code", a.claude.resolve(), a.agent_model)
     elif a.action == "start":
         from brain_alignment.runner import start

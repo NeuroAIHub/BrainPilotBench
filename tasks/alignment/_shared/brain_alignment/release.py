@@ -3,7 +3,7 @@
 import uuid
 
 from . import wire
-from .broker import GPT, OPUS, MODEL, PROVIDERS, arm_id, effort
+from .broker import RESPONSES_MODELS, OPUS, MODEL, PROVIDERS, arm_id, effort
 from .contract import (
     HERE,
     LIMITS,
@@ -18,14 +18,14 @@ from .contract import (
 
 PROFILES = {
     arm_id(h, agent): dict(
-        harness=h, model=agent, protocol="responses" if agent == GPT else protocol, harness_version=version, reasoning_effort=effort(agent)
+        harness=h, model=agent, protocol="responses" if agent in RESPONSES_MODELS else protocol, harness_version=version, reasoning_effort=effort(agent)
     )
     for agent in PROVIDERS
     for h, version, protocol in (
         ("codex", "0.144.4", "responses-to-messages"),
         ("claude-code", "2.1.195", "messages"),
     )
-    if not ((agent == GPT and h != "codex") or (agent == OPUS and h != "claude-code"))
+    if not ((agent in RESPONSES_MODELS and h != "codex") or (agent == OPUS and h != "claude-code"))
 }
 
 

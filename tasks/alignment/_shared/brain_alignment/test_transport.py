@@ -43,13 +43,17 @@ class Adapter(unittest.TestCase):
                 )
 
     def test_responses_request_pins_high_and_rejects_conflicts(self):
-        request = dict(input=[dict(role="user", content="task")], reasoning=None,
+        request = dict(model=broker.GPT, input=[dict(role="user", content="task")], reasoning=None,
                        tools=[dict(type="function", name=t) for t in broker.NAMES],
                        instructions="allowed tools")
         native = broker.responses_request(request, "task")
         self.assertEqual(native["reasoning"]["effort"], "high")
         self.assertEqual(native["model"], broker.GPT)
         self.assertFalse(native["store"])
+        astra = broker.responses_request(dict(request, model=broker.ASTRA), "task")
+        self.assertEqual(astra, dict(native, model="gpt-6-astra"))
+        with self.assertRaises(ValueError):
+            broker.responses_request(dict(request, model=broker.OPUS), "task")
         with self.assertRaises(ValueError):
             broker.responses_request(dict(request, reasoning={"effort": "low"}), "task")
         with self.assertRaises(ValueError):
@@ -61,6 +65,9 @@ class Adapter(unittest.TestCase):
             broker.arm_id("codex", broker.OPUS)
         with self.assertRaises(ValueError):
             broker.arm_id("claude-code", broker.GPT)
+        self.assertEqual(broker.arm_id("codex", broker.ASTRA), "codex__gpt-6-astra")
+        with self.assertRaises(ValueError):
+            broker.arm_id("claude-code", broker.ASTRA)
         with self.assertRaises(broker.Interruption):
             broker.completed_response(b'data: {"type":"response.created"}\n\n')
 

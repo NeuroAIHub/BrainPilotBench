@@ -16,20 +16,22 @@ from .contract import require as need
 
 MODEL = tr.MODEL
 GPT = "gpt-6.1-sol"
+ASTRA = "gpt-6-astra"
+RESPONSES_MODELS = (GPT, ASTRA)
 OPUS = "claude-opus-5-5"
 KIMI = "kimi-k3.1-pro"
-PROVIDERS = {MODEL: "DEEPSEEK", "glm-5.3": "GLM", GPT: "GPT", OPUS: "CLAUDE", KIMI: "KIMIK"}
+PROVIDERS = {MODEL: "DEEPSEEK", "glm-5.3": "GLM", GPT: "GPT", ASTRA: "GPT", OPUS: "CLAUDE", KIMI: "KIMIK"}
 
 
 def arm_id(harness, model):
     need(harness in ("codex", "claude-code") and model in PROVIDERS, "unknown client or model")
-    need(model != GPT or harness == "codex", "GPT requires Codex")
+    need(model not in RESPONSES_MODELS or harness == "codex", "GPT requires Codex")
     need(model != OPUS or harness == "claude-code", "Opus requires Claude Code")
     return harness + "__" + ("opus-5.5" if model == OPUS else model)
 
 
 def effort(model):
-    return "high" if model in (GPT, OPUS) else "default"
+    return "high" if model in (*RESPONSES_MODELS, OPUS) else "default"
 
 
 NAMES = ("run_python", "submit")
@@ -68,7 +70,7 @@ def credentials(model=MODEL):
         and url.username is None
         and not url.query
         and not url.fragment
-        and url.path.rstrip("/") in ("", "/v1", "/v1/responses" if model == GPT else "/v1/messages"),
+        and url.path.rstrip("/") in ("", "/v1", "/v1/responses" if model in RESPONSES_MODELS else "/v1/messages"),
         "expected HTTPS model endpoint",
     )
     key = os.environ[PROVIDERS[model] + "_API_KEY"]
@@ -84,7 +86,7 @@ def upstream(native):
     data = json.dumps(native, ensure_ascii=False, allow_nan=False).encode()
     c = http.client.HTTPSConnection(host, port, timeout=540, context=ssl.create_default_context())
     try:
-        if native["model"] == GPT:
+        if native["model"] in RESPONSES_MODELS:
             path = "/v1/responses"
             headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
         else:
@@ -97,7 +99,7 @@ def upstream(native):
         need(len(body) <= 16 * 1024**2, "oversized provider reply")
         if res.length:
             raise http.client.IncompleteRead(body)
-        if native["model"] == GPT and res.getheader("Content-Type", "").startswith("text/event-stream"):
+        if native["model"] in RESPONSES_MODELS and res.getheader("Content-Type", "").startswith("text/event-stream"):
             return completed_response(body)
         return tr.strict_json(body)
     except (
@@ -123,6 +125,7 @@ def completed_response(body):
 
 
 def responses_request(request, prompt):
+    need(request.get("model") in RESPONSES_MODELS, "unregistered Responses model")
     need(not request.get("previous_response_id") and not request.get("conversation"), "stateful request")
     items = request["input"]
     need(isinstance(items, list), "invalid Responses input")
@@ -137,7 +140,7 @@ def responses_request(request, prompt):
     need(reasoning.get("effort", "high") == "high", "GPT requires high reasoning")
     reasoning["effort"] = "high"
     return dict(
-        model=GPT, input=items[start:], instructions=request["instructions"], store=False,
+        model=request["model"], input=items[start:], instructions=request["instructions"], store=False,
         reasoning=reasoning, stream=True, tools=request["tools"],
         parallel_tool_calls=False, include=["reasoning.encrypted_content"],
     )
@@ -217,17 +220,17 @@ class Broker(http.server.HTTPServer):
         append(self.dest / "transport.jsonl", **kw)
 
     def respond(self, native, stream):
-        self.log(event="request", number=len(self.usage)+1, requested_model=GPT,
+        self.log(event="request", number=len(self.usage)+1, requested_model=self.model,
                  prompt_sha256=hashlib.sha256(self.prompt.encode()).hexdigest(),
                  tools=sorted(NAMES), sent_effort="high", mock=self.mock)
         if self.mock:
             last = native["input"][-1]
             test = fake(len(self.usage), dict(native, messages=[last]), "")
             msg = tr.response_from_message(dict(test, model=MODEL), {}, self.cache)
-            msg["model"] = GPT
+            msg["model"] = self.model
         else:
             msg = upstream(native)
-        need(msg["model"] == GPT and msg["object"] == "response" and msg["id"] not in self.messages
+        need(msg["model"] == self.model and msg["object"] == "response" and msg["id"] not in self.messages
              and msg["status"] in ("completed", "incomplete"), "wrong Responses reply")
         self.messages.add(msg["id"])
         counts = msg["usage"]
@@ -238,7 +241,7 @@ class Broker(http.server.HTTPServer):
         usage["cache_read_input_tokens"] = cached
         usage["input_tokens"] -= cached
         self.usage.append(usage)
-        self.log(event="response", returned_model=GPT, usage=usage, stop_reason=msg["status"])
+        self.log(event="response", returned_model=msg["model"], usage=usage, stop_reason=msg["status"])
         for part in msg["output"]:
             need(part.get("type") in ("reasoning", "message", "function_call"), "unexpected response item")
             if part["type"] == "function_call":
@@ -257,7 +260,7 @@ class Broker(http.server.HTTPServer):
             )
             if request.get("max_output_tokens") is None:
                 request.pop("max_output_tokens", None)
-            if self.model == GPT:
+            if self.model in RESPONSES_MODELS:
                 native = responses_request(request, self.prompt)
             else:
                 native, kinds = tr.translate_request(request, self.cache, allowed_tools=frozenset(NAMES), model=self.model)
@@ -269,7 +272,7 @@ class Broker(http.server.HTTPServer):
             {t["name"] for t in native["tools"]} == allowed and len(native["tools"]) == 2,
             "unexpected tools",
         )
-        if self.model == GPT:
+        if self.model in RESPONSES_MODELS:
             return self.respond(native, request.get("stream"))
         need(
             any(

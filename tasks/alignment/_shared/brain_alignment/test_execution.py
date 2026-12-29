@@ -53,7 +53,7 @@ class Files(unittest.TestCase):
             self.assertIsNone(info["limits"]["calls"])
             self.assertIsNone(info["limits"]["token_budget"])
             self.assertEqual(info["limits"]["seconds"], 2700)
-            self.assertEqual(len(info["profiles"]), 8)
+            self.assertEqual(len(info["profiles"]), 9)
             for k, v in {
                 "release_sha256": "0" * 64,
                 "prompt": "other",
@@ -130,6 +130,9 @@ def simulate(a, case):
             broker.check_status(503)
         if n == 2 and case == "late":
             broker.check_status(503)
+        native = request["model"] in broker.RESPONSES_MODELS
+        if native:
+            request = dict(request, messages=request["input"])
         msg = broker.fake(n, request, "" if a.harness == "codex" else "mcp__lab__")
         if n == 1:
             block = msg["content"][0]
@@ -141,6 +144,9 @@ def simulate(a, case):
                 block["input"]["source"] = fixture.SOURCE.replace(
                     "return layers[ref]", "return layers[ref]+len(layers[ref])"
                 )
+        if native:
+            response = broker.tr.response_from_message(dict(msg, model=broker.MODEL), {}, {})
+            return dict(response, model=request["model"])
         return msg
 
     with (
@@ -259,6 +265,11 @@ class CliTest(unittest.TestCase):
     def test_glm_both_clients(self):
         self.exercise("codex", "distilgpt2", "normal", "glm-5.3")
         self.exercise("claude-code", "alexnet", "normal", "glm-5.3")
+
+    def test_native_responses_arms(self):
+        for agent in broker.RESPONSES_MODELS:
+            with self.subTest(agent=agent):
+                self.exercise("codex", "distilgpt2", "normal", agent)
 
     def test_new_messages_arms(self):
         self.exercise("codex", "distilgpt2", "normal", broker.KIMI)
