@@ -5,6 +5,7 @@ here and executed exclusively in separate read-only offline workers.
 """
 
 import csv
+from contextlib import ExitStack
 from statistics import mean
 from datetime import datetime, timezone
 import json
@@ -13,7 +14,7 @@ import subprocess
 import sys
 
 from scripts.psych101_fit import SESSION_SECONDS, REMINDER_SECONDS
-from scripts.psych101_runtime import fit_mcp
+from scripts.psych101_runtime import budget, fit_mcp
 from scripts.psych101_runtime.runtime import Runtime
 from scripts.psych101_runtime.evaluate import Evaluation
 
@@ -92,10 +93,21 @@ print(json.dumps(counts))"""
         return receipt
 
     def freeze(self):
-        c, ev, folder, t = self.c, self.ev, self.folder, self.source
+        folder = self.folder
         workspace = folder / "workspace"
         code = read_file(workspace, "model.py")
         description = read_file(workspace, "report.md")
+        research = budget.research_seconds(folder)
+        stage = budget.Stage("fit", budget.FIT_SECONDS, research)
+        with stage.enforce():
+            self._fit(code, description, stage)
+            self.verify()
+            manifest = self.binding()
+            budget.record_fit(folder, manifest, research, stage)
+        write(folder / "frozen-manifest.json", manifest)
+
+    def _fit(self, code, description, stage):
+        c, ev, folder, t = self.c, self.ev, self.folder, self.source
         write(
             folder / "generation.json",
             dict(
@@ -112,7 +124,11 @@ print(json.dumps(counts))"""
             payload = json.dumps(dict(code=code, seed=seed)).encode() + b"\n"
             with (folder / f"fit-{seed}.stderr").open("xb") as err:
                 result = subprocess.run(
-                    **args, input=payload, stdout=subprocess.PIPE, stderr=err, timeout=720
+                    **args,
+                    input=payload,
+                    stdout=subprocess.PIPE,
+                    stderr=err,
+                    timeout=min(720, stage.remaining()),
                 )
             result.check_returncode()
             need(len(result.stdout) <= 16 * 1024**2, "参数文件过大")
@@ -151,10 +167,9 @@ print(json.dumps(counts))"""
                     exit_code=result.returncode,
                 ),
             )
-            ev.score_one(t, seed, "fit")
+            ev.score_one(t, seed, "fit", stage)
+        stage.remaining()
         ev.calibrate(t)
-        self.verify()
-        write(folder / "frozen-manifest.json", self.binding())
 
     def binding(self):
         paths = [
@@ -222,6 +237,14 @@ print(json.dumps(counts))"""
     def evaluate(self, splits):
         need((self.folder / "frozen-manifest.json").is_file(), "缺少冻结清单")
         self.verify()
+        # A receipt-only check is read-only and consumes no new inference budget.
+        with ExitStack() as stack:
+            self._score_splits(splits, stack)
+        if {"holdout", "valid"} <= set(splits):
+            self.public_report()
+
+    def _score_splits(self, splits, stack):
+        stage = None
         for split in splits:
             _, ref = self.ev.checkdata(self.source, split)
             for seed in SEEDS:
@@ -236,10 +259,15 @@ print(json.dumps(counts))"""
                         and not (self.folder / f"{split}-{seed}-sums.npy").exists(),
                         "该次推断已经启动且无回执，须先复核",
                     )
+                    if stage is None:
+                        stage = stack.enter_context(budget.evaluation_clock(self.folder))
+                    stage.remaining()
                     guard.touch(exist_ok=False)
-                    self.ev.score_one(self.source, seed, split)
+                    self.ev.score_one(self.source, seed, split, stage)
                     self.verify()
-                    write(self.folder / f"{split}-{seed}.receipt.json", self.score_receipt(split, seed))
+                    receipt = self.score_receipt(split, seed)
+                    stage.remaining()
+                    write(self.folder / f"{split}-{seed}.receipt.json", receipt)
                 row = read(path)
                 need(
                     (row["task_id"], row["split"], row["seed"], row["responses"], row["participants"])
@@ -247,9 +275,6 @@ print(json.dumps(counts))"""
                     "计分回执不匹配",
                 )
                 self.verify()
-
-        if {"holdout", "valid"} <= set(splits):
-            self.public_report()
 
     def public_report(self):
         """Append public validation and the prespecified Holdout check, never Test."""

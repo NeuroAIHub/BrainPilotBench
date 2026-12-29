@@ -13,7 +13,7 @@ import ssl
 import time
 from urllib.parse import urlsplit
 
-from scripts.psych101_runtime.protocol import loads, need
+from scripts.psych101_runtime.protocol import MODEL, PROVIDERS, RESPONSES, loads, need
 from scripts.psych101_fit import remaining
 
 MAX_ATTEMPTS = 8
@@ -23,8 +23,9 @@ COOLDOWN = 45
 RESULT_LIMIT = 16 * 1024 * 1024
 
 
-def endpoint():
-    url = urlsplit(os.environ["DEEPSEEK_API_URL"])
+def endpoint(model=MODEL):
+    need(model in PROVIDERS, "Unknown Psych-101 provider")
+    url = urlsplit(os.environ[PROVIDERS[model] + "_API_URL"])
     need(
         url.scheme == "https"
         and url.hostname
@@ -33,9 +34,20 @@ def endpoint():
         and not url.query
         and not url.fragment
         and url.path in ("", "/", "/v1", "/v1/"),
-        "需使用配置的 HTTPS Messages 服务",
+        "需使用配置的 HTTPS 模型 服务",
     )
     return url.hostname, url.port or 443
+
+
+def completed_response(data):
+    for line in data.splitlines():
+        if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
+            continue
+        event = loads(line[5:])
+        need(event.get("type") not in ("response.failed", "error"), "Failed Responses stream")
+        if event.get("type") == "response.completed":
+            return event["response"]
+    raise ValueError("Incomplete Responses stream")
 
 
 def retry_after(header):
@@ -55,8 +67,9 @@ def retry_after(header):
 class Transport:
     """Shared cooldown for the same endpoint. No API keys, prompts or response bodies in the log."""
 
-    def __init__(self, folder=None):
-        self.host, self.port = endpoint()
+    def __init__(self, folder=None, *, model=MODEL):
+        self.host, self.port = endpoint(model)
+        self.model = model
         self.folder = folder
         if folder is not None:
             identity = hashlib.sha256(f"{self.host}:{self.port}".encode()).hexdigest()[:16]
@@ -93,6 +106,8 @@ class Transport:
             time.sleep(seconds)
 
     def exchange(self, request, session_deadline):
+        if request is not None:
+            need(request.get("model", self.model) == self.model, "Wrong model for transport")
         deadline = min(session_deadline, time.monotonic() + RETRY_WINDOW)
         body = json.dumps(request, allow_nan=False).encode() if request is not None else None
         for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -132,31 +147,32 @@ class Transport:
                     # Once transmission begins, a timeout/reset may mask a billed
                     # completion. Never send that request again automatically.
                     try:
-                        con.request(
-                            "POST",
-                            "/v1/messages",
-                            body,
-                            {
-                                "content-type": "application/json",
-                                "anthropic-version": "2023-06-01",
-                                "x-api-key": os.environ["DEEPSEEK_API_KEY"],
-                            },
-                        )
+                        key = os.environ[PROVIDERS[self.model] + "_API_KEY"]
+                        responses = self.model in RESPONSES
+                        headers = {"content-type": "application/json"}
+                        if responses:
+                            headers["Authorization"] = "Bearer " + key
+                        else:
+                            headers.update({"anthropic-version": "2023-06-01", "x-api-key": key})
+                        con.request("POST", "/v1/responses" if responses else "/v1/messages", body, headers)
                         response = con.getresponse()
                         if response.status == 429:
                             delay = max(delay, retry_after(response.getheader("Retry-After")))
                             self.log("rate_limited", attempt=attempt, wait_s=delay)
                             self.cooldown(delay)
-                            need(attempt < MAX_ATTEMPTS, "Messages HTTP 429")
+                            need(attempt < MAX_ATTEMPTS, "Provider HTTP 429")
                         else:
                             if response.status != 200:
                                 self.log("http_error", status=response.status, attempt=attempt)
                                 if response.status >= 500:
                                     self.cooldown(COOLDOWN)
-                                raise ValueError(f"Messages HTTP {response.status}")
+                                raise ValueError(f"Provider HTTP {response.status}")
                             data = response.read(RESULT_LIMIT + 1)
                             need(len(data) <= RESULT_LIMIT, "服务响应过大")
-                            parsed = loads(data)
+                            if responses and response.getheader("Content-Type", "").startswith("text/event-stream"):
+                                parsed = completed_response(data)
+                            else:
+                                parsed = loads(data)
                             if attempt > 1:
                                 self.log("recovered", attempt=attempt)
                             return parsed
@@ -169,10 +185,10 @@ class Transport:
             self.wait(delay, deadline)
 
 
-def preflight(folder=None):
+def preflight(folder=None, *, model=MODEL):
     """Handshake only. No HTTP payload, inference, credentials or model usage."""
-    Transport(folder).exchange(None, time.monotonic() + RETRY_WINDOW)
+    Transport(folder, model=model).exchange(None, time.monotonic() + RETRY_WINDOW)
 
 
 def provider(request, deadline, folder=None):
-    return Transport(folder).exchange(request, deadline)
+    return Transport(folder, model=request.get("model", MODEL)).exchange(request, deadline)

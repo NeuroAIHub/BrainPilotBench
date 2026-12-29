@@ -1,6 +1,20 @@
 # Psych-101 workspace runs
 
-The [Bench runner](../psych101_run.py) supports the six [paired experiments](../../tasks/psychology/six-domain-selection.csv). Both clients use the [shared protocol converter](../flash_messages.py) with an explicit workspace tool allowlist. The two Flash profiles use the same files, Fit tool, clock, scoring code and participant splits. The cognitive and open conditions use their existing task IDs. The grader computes behavior scores independently of the modeling family.
+The [Bench runner](../psych101_run.py) supports the six [paired experiments](../../tasks/psychology/six-domain-selection.csv). Both clients enforce the same workspace tool allowlist. All nine profiles use the same files, Fit tool, clock, scoring code and participant splits. The cognitive and open conditions use their existing task IDs. The grader computes behavior scores independently of the modeling family.
+
+## Time limits for registered sessions
+
+Each run ID has its own **180 minutes of active wall time**. All registered configurations use the same limits. The runner logs token usage without enforcing a cumulative input or output token quota. The API's per-request output settings still apply.
+
+| Stage | Shared limit | What counts |
+| --- | ---: | --- |
+| Research | 60 min | The full client session through exit, including API requests, Fit calls and submission |
+| Fitting and Fit replay | 75 min | Training, packaging, Fit replay and freeze checks across seeds 0, 1 and 2 |
+| Independent evaluation | 60 min | Holdout, Valid and Test together across all three seeds |
+
+The earliest applicable deadline wins. For example, 60 minutes of research and 75 minutes of fitting leave **45 minutes** for evaluation. The shorter per-call safeguards still apply. Neither the queue nor the wait for the other condition between freezing and evaluation consumes time. The controller uses a monotonic clock within each stage and carries durations across commands.
+
+`plan` and `launch.json` expose the limits in seconds. `elapsed.json` records the research session. The controller binds `active-time.json` to the frozen manifest, then updates cumulative evaluation time on success or failure. Keep it with the original run. A later evaluation uses the remaining allowance. Verifying existing receipts alone does not restart the clock. A hard interruption with the clock still marked `evaluating` requires review before further inference. Use the original runner revision for older frozen runs.
 
 ## Agent workspace
 
@@ -32,6 +46,19 @@ PY="$BPB_PSYCH101_RUNTIME/tools/venv/bin/python"
 ```
 
 `plan` checks prompts and clients without dispatching a run. To preview the 24 configurations without an installation, leave `BPB_PSYCH101_RUNTIME` unset and run `python3 -IB scripts/psych101_run.py plan`.
+
+Use `plan --model glm-5.3` for the 24 GLM-5.3 slots. Omitting `--model` preserves the 24-slot Flash plan. For `smoke` and `run`, choose the exact registered `--arm`. Both GLM-5.3 profiles use the default reasoning setting. Receipts keep the effort actually sent by the client.
+
+| Model | Codex arm | Claude Code arm | Controller environment |
+| --- | --- | --- | --- |
+| GPT-6 Astra | `codex__gpt-6-astra` | — | `GPT_API_URL`, `GPT_API_KEY` |
+| GPT-6.1 Sol | `codex__gpt-6.1-sol` | — | `GPT_API_URL`, `GPT_API_KEY` |
+| Opus 5.5 (`claude-opus-5-5`) | — | `claude-code__opus-5.5` | `CLAUDE_API_URL`, `CLAUDE_API_KEY` |
+| Kimi K3.1 Pro | `codex__kimi-k3.1-pro` | `claude-code__kimi-k3.1-pro` | `KIMIK_API_URL`, `KIMIK_API_KEY` |
+| GLM-5.3 | `codex__glm-5.3` | `claude-code__glm-5.3` | `GLM_API_URL`, `GLM_API_KEY` |
+| DeepSeek V4.1 Flash | `codex__deepseek-v4.1-flash` | `claude-code__deepseek-v4.1-flash` | `DEEPSEEK_API_URL`, `DEEPSEEK_API_KEY` |
+
+Codex uses native Responses with high reasoning for both GPT profiles. For Flash, GLM and Kimi it uses the [Messages adapter](../flash_messages.py). Opus uses high effort. Other models retain the client default. Claude Code uses Messages directly. The controller checks the requested and returned model on every turn. A mismatch stops the session. Supply credentials only to the controller.
 
 ## Offline verification
 

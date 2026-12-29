@@ -125,6 +125,32 @@ class VerifiedTransport(unittest.TestCase):
         self.assertIn("response_unknown", self.log())
         self.nap.assert_not_called()
 
+    def test_glm_uses_only_its_own_endpoint_and_key(self):
+        conn = self.connection()
+        self.https.return_value = conn
+        with patch.dict(os.environ, GLM_API_URL="https://glm.invalid", GLM_API_KEY="other-fixture"):
+            transport.provider({"model": "glm-5.3"}, self.budget, self.folder)
+        self.assertEqual(self.https.call_args.args[0], "glm.invalid")
+        self.assertEqual(conn.request.call_args.args[3]["x-api-key"], "other-fixture")
+        with self.assertRaises(ValueError):
+            transport.provider({"model": "unsupported"}, self.budget, self.folder)
+        conn.request.assert_called_once()
+
+    def test_gpt_uses_responses_and_rejects_truncated_streams(self):
+        conn = self.connection()
+        self.https.return_value = conn
+        reply = conn.getresponse.return_value
+        reply.getheader.return_value = "text/event-stream"
+        reply.read.return_value = b'data: {"type":"response.completed","response":{"status":"completed"}}'
+        with patch.dict(os.environ, GPT_API_URL="https://gpt.invalid", GPT_API_KEY="test-fixture"):
+            result = transport.provider({"model": "gpt-6-astra"}, self.budget, self.folder)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(conn.request.call_args.args[1], "/v1/responses")
+        self.assertEqual(conn.request.call_args.args[3]["Authorization"], "Bearer test-fixture")
+        self.assertNotIn("x-api-key", conn.request.call_args.args[3])
+        with self.assertRaises(ValueError):
+            transport.completed_response(b'data: {"type":"response.incomplete"}')
+
     def test_plain_http_is_rejected(self):
         with patch.dict(os.environ, DEEPSEEK_API_URL="http://example.invalid"):
             with self.assertRaises(ValueError):

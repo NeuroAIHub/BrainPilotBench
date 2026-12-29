@@ -1,4 +1,4 @@
-"""Single-session CLI transport for the two registered Flash profiles.
+"""Single-session CLI transport for the registered Psych-101 profiles.
 
 Only the controller has the real provider key. The CLI receives a short-lived
 loopback token. Preserve the CLI stream verbatim, outside the checkout.
@@ -20,7 +20,7 @@ import tempfile
 import threading
 import time
 
-from scripts.psych101_runtime.protocol import MODEL, enc, loads, need, sha
+from scripts.psych101_runtime.protocol import MODEL, OPUS_MODEL, PROVIDERS, RESPONSES, enc, loads, need, profile as planned_profile, sha
 from scripts.psych101_transport import provider
 from scripts.psych101_fit import SESSION_SECONDS, remaining
 
@@ -40,7 +40,7 @@ def translator():
     spec = importlib.util.spec_from_file_location("flash_translation", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    need(module.MODEL == MODEL, "Unexpected translator model")
+    need(module.MODEL == MODEL and set(PROVIDERS) - {*RESPONSES, OPUS_MODEL} <= module.SUPPORTED_MODELS, "Unexpected translator model")
     return module
 
 
@@ -55,9 +55,38 @@ def texts(messages):
             yield from (b["text"] for b in content if b["type"] in ("text", "input_text"))
 
 
+def native_request(request, tools, history, system):
+    need(history and not request.get("previous_response_id") and not request.get("conversation"),
+         "Expected stateless request with registered prompt")
+    need(all(t.get("type") == "function" for t in tools), "Unexpected tool type")
+    reasoning = dict(request.get("reasoning") or {})
+    need(reasoning.get("effort", "high") == "high", "Expected high reasoning")
+    return dict(model=request["model"], tools=tools, input=history, instructions=system,
+                reasoning=dict(reasoning, effort="high"), store=False, stream=True,
+                parallel_tool_calls=False, include=["reasoning.encrypted_content"])
+
+
+def check_native(message):
+    need(message.get("object") == "response" and message["status"] == "completed",
+         "Incomplete Responses reply")
+    for item in message["output"]:
+        need(item["type"] in ("message", "function_call", "reasoning"), "Unexpected response item")
+        if item["type"] == "function_call":
+            need(item["name"] in TOOLS, "拒绝未授权工具")
+    usage = message["usage"]
+    inp, out = usage["input_tokens"], usage["output_tokens"]
+    cached = (usage.get("input_tokens_details") or {}).get("cached_tokens", 0)
+    need(all(type(v) is int and v >= 0 for v in (inp, out, cached)) and cached <= inp,
+         "Invalid Responses token counts")
+    return dict(input_tokens=inp - cached, cache_read_input_tokens=cached, output_tokens=out)
+
+
 class Bridge(http.server.HTTPServer):
-    def __init__(self, folder, prompt, translation, upstream):
-        self.deadline = time.monotonic() + SESSION_SECONDS
+    def __init__(self, folder, prompt, translation, upstream, *, model=MODEL):
+        need(model in PROVIDERS, "Unexpected model")
+        self.model = model
+        self.started = time.monotonic()
+        self.deadline = self.started + SESSION_SECONDS
         self.folder, self.prompt = folder, prompt
         self.translation, self.upstream = translation, upstream
         self.cache, self.receipts = {}, []
@@ -67,7 +96,8 @@ class Bridge(http.server.HTTPServer):
         self.url = f"http://127.0.0.1:{self.server_port}"
 
     def dispatch(self, request):
-        need(request["model"] == MODEL, "请求模型不符")
+        need(request["model"] == self.model, "请求模型不符")
+        responses = self.model in RESPONSES
         if self.translation:
             # Codex also advertises built-ins. They must never be sent or called.
             allowed = [t for t in request.get("tools", []) if t.get("name") in TOOLS]
@@ -85,16 +115,28 @@ class Bridge(http.server.HTTPServer):
                 if item.get("type") == "function_call" and item.get("namespace") == "mcp__fit":
                     item = dict(item, name="mcp__fit__" + item["name"])
                     need(item["name"] in TOOLS, "Unexpected tool call")
+                    if responses:
+                        item.pop("namespace")
                 history.append(item)
-            native, kinds = self.translation.translate_request(
-                dict(request, tools=allowed, input=history), self.cache, allowed_tools=TOOLS
-            )
+            if responses:
+                native = native_request(request, allowed, history, self.system)
+            else:
+                native, kinds = self.translation.translate_request(
+                    dict(request, tools=allowed, input=history), self.cache, allowed_tools=TOOLS, model=self.model
+                )
         else:
+            need(not responses, "GPT requires Codex")
             native = dict(request, stream=False)
-        native["system"] = self.system
+        need(native["model"] == self.model, "转换后模型不符")
         need(sorted(t["name"] for t in native.get("tools", [])) == sorted(TOOLS), "Fit 工具未正确绑定")
-        need(self.prompt in texts(native["messages"]), "实际出站题面不符")
-        effort = (native.get("output_config") or {}).get("effort")
+        if responses:
+            effort = native["reasoning"]["effort"]
+        else:
+            native["system"] = self.system
+            need(self.prompt in texts(native["messages"]), "实际出站题面不符")
+            effort = (native.get("output_config") or {}).get("effort")
+            if self.model == OPUS_MODEL:
+                need(effort == "high", "Opus requires high effort")
         left = remaining(self.deadline)
         if not left:
             raise TimeoutError("Session deadline reached before dispatch")
@@ -111,17 +153,23 @@ class Bridge(http.server.HTTPServer):
             provider(native, self.deadline, self.folder) if self.upstream is None else self.upstream(native)
         )
         receipt["remaining_at_response_s"] = round(remaining(self.deadline), 3)
-        need(message["type"] == "message" and message["model"] == MODEL, "返回模型不符")
-        need(
-            all(b.get("name") in TOOLS for b in message["content"] if b["type"] == "tool_use"),
-            "拒绝未授权工具",
-        )
-        receipt.update(returned_model=message["model"], usage=message["usage"])
+        need(message["model"] == self.model, "返回模型不符")
+        if responses:
+            usage = check_native(message)
+        else:
+            need(message["type"] == "message", "Unexpected Messages reply")
+            need(
+                all(b.get("name") in TOOLS for b in message["content"] if b["type"] == "tool_use"),
+                "拒绝未授权工具",
+            )
+            usage = message["usage"]
+        receipt.update(returned_model=message["model"], usage=usage)
         self.receipts.append(receipt)
         with (self.folder / "responses.jsonl").open("a") as trace:
             print(json.dumps(receipt), file=trace)
         if self.translation:
-            message = self.translation.response_from_message(message, kinds, self.cache)
+            if not responses:
+                message = self.translation.response_from_message(message, kinds, self.cache, model=self.model)
             for item in message["output"]:
                 if item.get("type") == "function_call" and item["name"] in TOOLS:
                     item.update(namespace="mcp__fit", name=item["name"].removeprefix("mcp__fit__"))
@@ -191,10 +239,8 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
         repr(bridge.deadline),
     ]
     need(
-        profile["model"] == MODEL
-        and profile["reasoning_effort"] == "default"
-        and profile["extra_args"] == [],
-        "请复核新版 Flash 启动参数",
+        profile == planned_profile(profile["arm_id"]) and profile["model"] == bridge.model,
+        "请复核已登记的 Psych-101 启动参数",
     )
     if profile["harness"] == "claude-code":
         env.update(
@@ -212,7 +258,7 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             "-p",
             "--bare",
             "--model",
-            MODEL,
+            profile["model"],
             "--tools",
             "",
             "--no-session-persistence",
@@ -242,7 +288,7 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             "--sandbox",
             "workspace-write",
             "--model",
-            MODEL,
+            profile["model"],
         ]
         (home / "instructions.md").write_text(system)
         config = dict(
@@ -288,7 +334,7 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             config["features." + flag] = False
         for name, value in config.items():
             args.extend(["-c", name + "=" + json.dumps(value, ensure_ascii=False)])
-        args.append("-")
+        return args + profile["extra_args"] + ["-"], env
     return args + profile["extra_args"], env
 
 
@@ -298,7 +344,7 @@ def launch(profile, cli, runtime, index, folder, prompt, system, translation, *,
     workspace.mkdir(mode=0o700, exist_ok=False)
     raw = folder / "trajectory.jsonl"
     with (
-        Bridge(folder, prompt, translation, upstream) as bridge,
+        Bridge(folder, prompt, translation, upstream, model=profile["model"]) as bridge,
         tempfile.TemporaryDirectory(dir=folder) as tmp,
     ):
         bridge.system = system
@@ -325,6 +371,10 @@ def launch(profile, cli, runtime, index, folder, prompt, system, translation, *,
                     proc.wait()
                     raise
                 finally:
+                    # Stop the research clock at CLI exit, before server shutdown and archival.
+                    elapsed = time.monotonic() - bridge.started
+                    with (folder / "elapsed.json").open("xb") as f:
+                        f.write(enc(dict(seconds=elapsed)))
                     (folder / "exit.json").write_bytes(enc(dict(code=proc.returncode)))
         finally:
             bridge.shutdown()

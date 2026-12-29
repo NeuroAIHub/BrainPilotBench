@@ -1,4 +1,4 @@
-"""Run one registered Flash session from Bench or verify its frozen workspace."""
+"""Run one registered Psych-101 session from Bench or verify its frozen workspace."""
 
 import argparse
 from contextlib import nullcontext
@@ -10,14 +10,15 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.psych101_runtime import BENCH, fixture
+from scripts.psych101_runtime import BENCH, budget, fixture
 from scripts.psych101_runtime.protocol import (
-    FLASH,
+    ARMS,
+    FLASH as FLASH,
     MODEL,
+    PROVIDERS,
     PROTOCOL,
     VERSION,
     claim_for,
@@ -111,19 +112,23 @@ def plan(args):
     items = contracts()
     if args.runtime:
         need(items == contracts(args.runtime / "resources/contracts"), "Rebuild outdated runtime")
-    for arm, binary in zip(FLASH, (args.codex, args.claude)):
+    selected = [arm for arm in ARMS if profile(arm)["model"] == args.model]
+    need(selected, "No registered harness for this model")
+    for arm in selected:
+        binary = args.codex if profile(arm)["harness"] == "codex" else args.claude
         if binary:
             need(version(binary) == profile(arm)["harness_version"], "Unexpected client version")
     print(
         json.dumps(
             dict(
                 protocol=PROTOCOL,
+                limits=budget.limits(),
                 tasks=len(items),
                 model_called=False,
                 slots=[
                     dict(arm=arm, **{k: v for k, v in item.items() if k != "prompt"})
                     for item in items.values()
-                    for arm in FLASH
+                    for arm in selected
                 ],
             ),
             indent=2,
@@ -136,20 +141,22 @@ def start(args):
     task, arm = args.task, args.arm
     entry = contracts()[task]
     client = profile(arm)
-    cli = args.codex if arm == FLASH[0] else args.claude
+    codex = client["harness"] == "codex"
+    cli = args.codex if codex else args.claude
     need(
         cli.is_absolute()
         and ".cache" not in cli.resolve().parts
         and version(cli) == client["harness_version"],
         "Use the registered client version",
     )
-    tr = translator() if arm == FLASH[0] else None
+    tr = translator() if codex else None
+    model = client["model"]
     if mock:
         need(not args.claim and task.removesuffix("-open") == fixture.TASK, "Synthetic Badham only")
         record = dict(run_id="smoke-" + uuid.uuid4().hex[:12], synthetic=True)
     else:
         need(
-            args.claim and os.environ.get("DEEPSEEK_API_KEY") and os.environ.get("DEEPSEEK_API_URL"),
+            args.claim and all(os.environ.get(PROVIDERS[model] + suffix) for suffix in ("_API_KEY", "_API_URL")),
             "A fresh claim and controller credentials are required",
         )
         record = claim_for(args.claim, task, arm, entry, args.out)
@@ -177,6 +184,7 @@ def start(args):
             version=VERSION,
             protocol=PROTOCOL,
             bench_commit=revision(),
+            limits=budget.limits(),
             synthetic=mock,
             fit_sha256=domain.fit_sha,
             batch=record.get("batch_id"),
@@ -187,10 +195,9 @@ def start(args):
         ),
     )
     if not mock:
-        preflight(folder)
+        preflight(folder, model=model)
         need(claim_for(args.claim, task, arm, entry, args.out) == record, "Claim changed")
         write(args.claim / "psych101-started.json", dict(run_id=rid, task=task, arm=arm))
-    started = time.monotonic()
     try:
         receipts = launch(
             client,
@@ -204,13 +211,12 @@ def start(args):
             upstream=fixture.mock_provider if mock else None,
         )
     finally:
-        write(folder / "elapsed.json", dict(seconds=time.monotonic() - started))
         if (folder / "trajectory.jsonl").is_file():
             archive(folder, arm, args.team)
     need(
         receipts
         and all(
-            r["prompt_sha256"] == entry["prompt_sha256"] and r["returned_model"] == MODEL for r in receipts
+            r["prompt_sha256"] == entry["prompt_sha256"] and r["requested_model"] == r["returned_model"] == model for r in receipts
         ),
         "Unexpected model or prompt",
     )
@@ -254,7 +260,8 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--claim", type=Path)
     parser.add_argument("--task", choices=contracts().keys())
-    parser.add_argument("--arm", choices=FLASH)
+    parser.add_argument("--arm", choices=ARMS)
+    parser.add_argument("--model", choices=PROVIDERS, help="Registered model for plan, defaults to Flash")
     parser.add_argument("--codex", type=Path)
     parser.add_argument("--claude", type=Path)
     parser.add_argument("--team", type=Path, default=os.environ.get("BRAINBENCH_ROOT"))
@@ -268,8 +275,10 @@ def main():
         args.claude = args.claude or tools / "claude-2.1.195"
         need(".cache" not in args.runtime.parts, "Use a stable installed environment")
     if args.phase == "plan":
+        args.model = args.model or MODEL
         plan(args)
         return
+    need(not args.model, "Select the model via the registered --arm outside plan")
     need(args.runtime, "Set BPB_PSYCH101_RUNTIME or pass --runtime")
     args.out, args.team = resolve_output(args.phase, args.out, args.claim, args.team)
     need(".cache" not in Path(sys.executable).resolve().parts, "Use a stable interpreter")

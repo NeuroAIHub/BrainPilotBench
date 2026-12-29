@@ -12,7 +12,19 @@ from artifact_checks import strict_json as read
 VERSION = "0.7-byte-next-v1"
 PROTOCOL = "psych101-workspace/1"
 MODEL = "deepseek-v4.1-flash"
+GLM_MODEL = "glm-5.3"
 FLASH = ("codex__" + MODEL, "claude-code__" + MODEL)
+GLM = ("codex__" + GLM_MODEL, "claude-code__" + GLM_MODEL)
+KIMI_MODEL = "kimi-k3.1-pro"
+KIMI = ("codex__" + KIMI_MODEL, "claude-code__" + KIMI_MODEL)
+RESPONSES = ("gpt-6.1-sol", "gpt-6-astra")
+OPUS_MODEL = "claude-opus-5-5"
+OPUS = "claude-code__opus-5.5"
+ARMS = FLASH + GLM + KIMI + tuple("codex__" + m for m in RESPONSES) + (OPUS,)
+PROVIDERS = {
+    MODEL: "DEEPSEEK", GLM_MODEL: "GLM", KIMI_MODEL: "KIMIK", OPUS_MODEL: "CLAUDE",
+    **{m: "GPT" for m in RESPONSES},
+}
 
 
 def need(condition, message):
@@ -59,16 +71,24 @@ def regular_bytes(root, relative, limit=256001):
 
 
 def profile(arm):
-    need(arm in FLASH, "Unsupported Flash arm")
-    codex = arm == FLASH[0]
+    need(arm in ARMS, "Unsupported Psych-101 arm")
+    harness, model = arm.split("__")
+    if arm == OPUS:
+        model = OPUS_MODEL
+    codex = harness == "codex"
+    args = []
+    if model in RESPONSES:
+        args = ["-c", 'model_reasoning_effort="high"']
+    elif model == OPUS_MODEL:
+        args = ["--effort", "high"]
     return dict(
-        harness="codex" if codex else "claude-code",
-        model=MODEL,
-        protocol="responses-to-messages" if codex else "messages",
-        reasoning_effort="default",
+        harness=harness,
+        model=model,
+        protocol="responses" if model in RESPONSES else "responses-to-messages" if codex else "messages",
+        reasoning_effort="high" if args else "default",
         arm_id=arm,
         harness_version="0.144.4" if codex else "2.1.195",
-        extra_args=[],
+        extra_args=args,
         model_called=False,
     )
 

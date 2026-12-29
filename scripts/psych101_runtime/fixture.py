@@ -10,7 +10,7 @@ import shutil
 import tempfile
 
 from . import PUBLIC
-from .protocol import MODEL, enc, need, read, sha
+from .protocol import RESPONSES, enc, need, read, sha
 
 TASK = "psych101-badham2017deficits-exp1"
 MODEL_FILE = """def fit(path, seed):
@@ -37,6 +37,17 @@ REPORT = "Uniform choice. Predict A at every response with probability one half.
 
 
 def mock_provider(request):
+    if request["model"] not in RESPONSES:
+        return mock_message(request)
+    from scripts.psych101_client import translator
+
+    steps = [m for m in request["input"] if m.get("type") == "function_call_output"]
+    messages = [dict(role="assistant", content=m["output"]) for m in steps]
+    msg = mock_message(dict(model=translator().MODEL, messages=messages))
+    return dict(translator().response_from_message(msg, {}, {}), model=request["model"])
+
+
+def mock_message(request):
     count = sum(m["role"] == "assistant" for m in request["messages"])
     calls = [
         ("write_file", dict(path="model.py", content=MODEL_FILE)),
@@ -60,7 +71,7 @@ def mock_provider(request):
     return dict(
         type="message",
         id=f"msg_fixture_{count}",
-        model=MODEL,
+        model=request["model"],
         role="assistant",
         content=[part],
         stop_reason="tool_use" if count < len(calls) else "end_turn",
