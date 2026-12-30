@@ -33,6 +33,7 @@ def metadata():
     root = HERE.parents[3]
     files = [
         root / "scripts/alignment_run.py",
+        root / "scripts/research_session.py",
         root / "scripts/flash_messages.py",
         HERE.parents[1] / "panel-v1.json",
         HERE / "legacy-body-hashes.json",

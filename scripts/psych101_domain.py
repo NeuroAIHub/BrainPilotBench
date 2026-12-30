@@ -13,6 +13,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from scripts.research_session import require_completed
 from scripts.psych101_fit import SESSION_SECONDS, REMINDER_SECONDS
 from scripts.psych101_runtime import budget, fit_mcp
 from scripts.psych101_runtime.runtime import Runtime
@@ -94,6 +95,7 @@ print(json.dumps(counts))"""
 
     def freeze(self):
         folder = self.folder
+        require_completed(folder)
         workspace = folder / "workspace"
         code = read_file(workspace, "model.py")
         description = read_file(workspace, "report.md")
@@ -235,6 +237,7 @@ print(json.dumps(counts))"""
         )
 
     def evaluate(self, splits):
+        require_completed(self.folder)
         need((self.folder / "frozen-manifest.json").is_file(), "缺少冻结清单")
         self.verify()
         # A receipt-only check is read-only and consumes no new inference budget.

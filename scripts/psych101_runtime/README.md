@@ -88,3 +88,16 @@ Once the paired submissions have been frozen, the owner evaluates each new run b
 ```
 
 The evaluator validates existing receipts without running those seeds again. A started split with missing evidence requires review. Synthetic and historical text submissions are excluded from this entry point. Preserve their original files and provenance. The result manager verifies the archived raw trajectory and typed receipts to prepare a separate review draft.
+
+
+## Continuing one interrupted research session
+
+Use the [same-session checklist](../research-resume.md) before any continuation. Verify the remaining research time, original claim, model, prompt, client, Fit inputs, saved client state and files. Both clients use one workspace per run. Continue with the original Bench commit and runtime installation.
+
+```sh
+"$PY" -IB scripts/psych101_run.py resume --runtime "$RUNTIME" --team "$TEAM" \
+  --claim "$CLAIM" --run-id "$RUN_ID" --resume-skill "$INTERNAL" \
+  --authorize-resume "$CHECKPOINT"
+```
+
+The launcher keeps previous segment evidence. It rechecks the actual workspace on natural completion and charges all segments to the same 60-minute research clock and 180-minute active budget. The other condition must also freeze before independent evaluation. An interrupted evaluation uses the existing evaluation receipt checks and never sends a continuation message.

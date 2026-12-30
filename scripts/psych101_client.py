@@ -16,12 +16,12 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
 from scripts.psych101_runtime.protocol import MODEL, OPUS_MODEL, PROVIDERS, RESPONSES, enc, loads, need, profile as planned_profile, sha
-from scripts.psych101_transport import provider
+from scripts.psych101_transport import UpstreamError, provider
+from scripts import research_session as rs
 from scripts.psych101_fit import SESSION_SECONDS, remaining
 
 TOOL = "mcp__fit__python"
@@ -91,6 +91,8 @@ class Bridge(http.server.HTTPServer):
         self.translation, self.upstream = translation, upstream
         self.cache, self.receipts = {}, []
         self.failed = False
+        self.interruption = None
+        self.segment = None
         self.secret = secrets.token_hex(32)
         super().__init__(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server_port}"
@@ -149,9 +151,15 @@ class Bridge(http.server.HTTPServer):
         )
         with (self.folder / "requests.jsonl").open("a") as trace:
             print(json.dumps(receipt), file=trace)
-        message = (
-            provider(native, self.deadline, self.folder) if self.upstream is None else self.upstream(native)
-        )
+        if self.segment:
+            self.segment.confirm(native["input"] if responses else native["messages"])
+        try:
+            message = (
+                provider(native, self.deadline, self.folder) if self.upstream is None else self.upstream(native)
+            )
+        except (UpstreamError, OSError, http.client.HTTPException) as error:
+            self.interruption = str(error) if isinstance(error, UpstreamError) else type(error).__name__
+            raise
         receipt["remaining_at_response_s"] = round(remaining(self.deadline), 3)
         need(message["model"] == self.model, "返回模型不符")
         if responses:
@@ -164,6 +172,11 @@ class Bridge(http.server.HTTPServer):
             )
             usage = message["usage"]
         receipt.update(returned_model=message["model"], usage=usage)
+        if self.segment:
+            receipt["provider_usage"] = message["usage"]
+            receipt["segment_id"] = self.segment.path.name
+            if message.get("id"):
+                receipt["response_id"] = sha(message["id"].encode())
         self.receipts.append(receipt)
         with (self.folder / "responses.jsonl").open("a") as trace:
             print(json.dumps(receipt), file=trace)
@@ -208,7 +221,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 enc(
                     dict(
                         error=type(exc).__name__,
-                        reason=str(exc)[:120] if type(exc) is ValueError else "transport failure",
+                        reason=app.interruption or (str(exc)[:120] if type(exc) is ValueError else "transport failure"),
                     )
                 )
             )
@@ -261,7 +274,6 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             profile["model"],
             "--tools",
             "",
-            "--no-session-persistence",
             "--strict-mcp-config",
             "--setting-sources",
             "",
@@ -283,7 +295,6 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             cli,
             "exec",
             "--json",
-            "--ephemeral",
             "--skip-git-repo-check",
             "--sandbox",
             "workspace-write",
@@ -338,51 +349,87 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
     return args + profile["extra_args"], env
 
 
-def launch(profile, cli, runtime, index, folder, prompt, system, translation, *, upstream=None):
-    """One invocation, including failed turns, per run ID. Never concatenate sessions."""
+def launch(profile, cli, runtime, index, folder, prompt, system, translation, *, upstream=None, resume=None):
     workspace = folder / "workspace"
-    workspace.mkdir(mode=0o700, exist_ok=False)
+    if not resume:
+        workspace.mkdir(mode=0o700, exist_ok=False)
     raw = folder / "trajectory.jsonl"
+    bound = dict(run_id=folder.name, harness=profile["harness"], profile=profile,
+                 prompt_sha256=sha(prompt.encode()), system_sha256=sha(system.encode()), tools=sorted(TOOLS))
     with (
+        rs.Segment(folder, workspace, bound, SESSION_SECONDS, resume) as segment,
         Bridge(folder, prompt, translation, upstream, model=profile["model"]) as bridge,
-        tempfile.TemporaryDirectory(dir=folder) as tmp,
     ):
         bridge.system = system
-        home = Path(tmp)
-        args, env = command(profile, cli, runtime, index, folder, home, bridge, system)
+        bridge.segment = segment
+        bridge.cache = segment.client_cache
+        bridge.started = time.monotonic()
+        bridge.deadline = bridge.started + segment.begin()
+        args, env = command(profile, cli, runtime, index, folder, segment.home, bridge, system)
+        if resume:
+            if translation:
+                args[-1:] = ["resume", segment.sid, "-"]
+            else:
+                args.extend(["--resume", segment.sid])
+            error = folder / "transport-error.json"
+            if error.exists():
+                # This fragment has already been preserved in the previous segment.
+                error.rename(segment.path / "previous-error.json")
         thread = threading.Thread(target=bridge.serve_forever, daemon=True)
         thread.start()
+        timed_out = False
+        request_count = sum(1 for _ in rs.lines(folder / "requests.jsonl"))
         try:
-            with raw.open("xb") as output, (folder / "cli.stderr").open("xb") as err:
+            with raw.open("ab" if resume else "xb") as output, (segment.path / "cli.stderr").open("xb") as err:
+                offset = output.tell()
                 proc = subprocess.Popen(
-                    args,
-                    env=env,
-                    cwd=workspace,
-                    stdin=subprocess.PIPE,
-                    stdout=output,
-                    stderr=err,
+                    args, env=env, cwd=workspace, stdin=subprocess.PIPE, stdout=output, stderr=err,
                     start_new_session=True,
                 )
                 try:
-                    proc.communicate(prompt.encode(), timeout=remaining(bridge.deadline))
+                    data = segment.text(prompt).encode()
+                    if resume:
+                        proc.stdin.write(data)
+                        proc.stdin.flush()
+                        segment.sent()
+                        data = None
+                    proc.communicate(data, timeout=remaining(bridge.deadline))
                 except subprocess.TimeoutExpired:
+                    timed_out = True
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(proc.pid, signal.SIGKILL)
                     proc.wait()
-                    raise
                 finally:
-                    # Stop the research clock at CLI exit, before server shutdown and archival.
                     elapsed = time.monotonic() - bridge.started
-                    with (folder / "elapsed.json").open("xb") as f:
-                        f.write(enc(dict(seconds=elapsed)))
-                    (folder / "exit.json").write_bytes(enc(dict(code=proc.returncode)))
+                    rs.save(folder / "elapsed.json", dict(seconds=elapsed + segment.elapsed))
+                    rs.save(folder / "exit.json", dict(code=proc.returncode))
         finally:
             bridge.shutdown()
             thread.join()
-        need(
-            not bridge.failed and bridge.receipts and proc.returncode == 0, "会话未正常完成，核对控制端记录"
-        )
-        if not translation:
-            results = [v for v in map(loads, raw.read_bytes().splitlines()) if v.get("type") == "result"]
-            need(len(results) == 1 and not results[0].get("is_error"), "Claude 会话缺少正常终态")
-        return bridge.receipts
+        shutil.copyfile(segment.path / "cli.stderr", folder / "cli.stderr")
+        rows = [loads(line) for line in raw.read_bytes()[offset:].splitlines() if line.strip()]
+        if resume:
+            need(rs.identifier(rows) == segment.sid, "missing resumed client ID")
+        if translation:
+            done = bool(rows and rows[-1].get("type") == "turn.completed")
+        else:
+            results = [v for v in rows if v.get("type") == "result"]
+            done = len(results) == 1 and not results[0].get("is_error")
+        if timed_out or elapsed + segment.elapsed > SESSION_SECONDS:
+            outcome = "deadline"
+        elif bridge.interruption:
+            outcome = "interrupted"
+        elif not bridge.failed and bridge.receipts and proc.returncode == 0 and done:
+            outcome = "completed"
+        else:
+            outcome = "review"
+        filenames = ["launch.json", "claim.json", "system.md", "prompt.md", "fit-calls.jsonl",
+                     "trajectory.jsonl", "transport-error.json", "exit.json", "elapsed.json",
+                     "requests.jsonl", "responses.jsonl", "transport.jsonl"]
+        requests = sum(1 for _ in rs.lines(folder / "requests.jsonl")) - request_count
+        segment.finish(outcome, elapsed, bridge.interruption, filenames, len(bridge.receipts),
+                       requests - len(bridge.receipts))
+        if timed_out:
+            raise TimeoutError("Psych-101 research time limit exceeded")
+        need(outcome == "completed", "会话未正常完成，核对控制端记录")
+        return list(rs.lines(folder / "responses.jsonl"))

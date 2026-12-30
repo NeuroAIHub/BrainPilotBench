@@ -14,7 +14,9 @@ SYSTEM = "You are an independent computational neuroscientist in a blinded resea
 DEV = "Your working directory /work persists between calls. The grader is independent. You will not get any hidden feedback. Never try to access other directories or reconstruct withheld records."
 
 
-def launch(cli, s, d, home):
+def launch(cli, s, d, home, segment=None):
+    sid = segment.sid if segment else None
+    user_text = segment.text(s.prompt) if segment else s.prompt
     node = Path(shutil.which("node") or sys.executable).parent
     env = dict(
         PATH=os.pathsep.join([str(node), os.defpath]),
@@ -60,7 +62,6 @@ def launch(cli, s, d, home):
             s.model,
             "--tools",
             "",
-            "--no-session-persistence",
             "--strict-mcp-config",
             "--setting-sources",
             "",
@@ -76,6 +77,8 @@ def launch(cli, s, d, home):
             "--system-prompt",
             SYSTEM + " " + DEV + " The lab tools are named mcp__lab__run_python and mcp__lab__submit.",
         ]
+        if sid:
+            args.extend(["--resume", sid])
         if s.model == OPUS:
             args.extend(["--effort", "high"])
     else:
@@ -115,7 +118,7 @@ def launch(cli, s, d, home):
             config.append('model_reasoning_effort="high"')
         for c in config:
             args += ["-c", c]
-    with (d / "cli.stderr").open("w") as err:
+    with (d / "cli.stderr").open("a") as err:
         p = subprocess.Popen(
             args,
             env=env,
@@ -129,8 +132,11 @@ def launch(cli, s, d, home):
         )
         try:
             if s.cx:
-                return codex(p, s, d, home)
-            p.stdin.write(s.prompt)
+                return codex(p, s, d, home, segment, user_text)
+            p.stdin.write(user_text)
+            p.stdin.flush()
+            if segment:
+                segment.sent()
             p.stdin.close()
             result = None
             for line in p.stdout:
@@ -167,6 +173,7 @@ def launch(cli, s, d, home):
                     )
             if p.wait(15) or not result or result.get("is_error"):
                 raise ValueError("Claude session interrupted")
+            need(not sid or result["session_id"] == sid, "different Claude session")
             return result["session_id"]
         finally:
             natural = p.poll()
@@ -196,12 +203,10 @@ def launch(cli, s, d, home):
                     shutil.copyfile(sessions[0], d / "trajectory.jsonl")
                 else:
                     logpath = d / "app-server.jsonl"
-                    append(
-                        d / "trace.jsonl", event="rollout_not_found", raw_server_events=logpath.is_file()
-                    )
+                    append(d / "trace.jsonl", event="rollout_not_found", raw_server_events=logpath.is_file())
 
 
-def codex(p, s, d, home):
+def codex(p, s, d, home, segment, user_text):
     def log(**kw):
         append(d / "trace.jsonl", **kw)
 
@@ -271,25 +276,43 @@ def codex(p, s, d, home):
         ),
     )
     send(dict(method="initialized"))
-    info = call(
-        2,
-        "thread/start",
-        dict(
-            model=s.model,
-            modelProvider="lab",
-            allowProviderModelFallback=False,
-            cwd=str(home),
-            environments=[],
-            ephemeral=False,
-            approvalPolicy="never",
-            sandbox="read-only",
-            dynamicTools=[dict(t, deferLoading=False) for t in s.tools],
-            baseInstructions=SYSTEM,
-            developerInstructions=DEV,
-        ),
-    )
+    sid = segment.sid if segment else None
+    if sid:
+        info = call(
+            2,
+            "thread/resume",
+            dict(
+                threadId=sid,
+                model=s.model,
+                modelProvider="lab",
+                approvalPolicy="never",
+                cwd=str(home),
+                sandbox="read-only",
+                environments=[],
+                allowProviderModelFallback=False,
+            ),
+        )
+    else:
+        info = call(
+            2,
+            "thread/start",
+            dict(
+                model=s.model,
+                modelProvider="lab",
+                allowProviderModelFallback=False,
+                cwd=str(home),
+                environments=[],
+                ephemeral=False,
+                approvalPolicy="never",
+                sandbox="read-only",
+                dynamicTools=[dict(t, deferLoading=False) for t in s.tools],
+                baseInstructions=SYSTEM,
+                developerInstructions=DEV,
+            ),
+        )
     need(info["model"] == s.model, "unexpected Codex reply")
     tid = info["thread"]["id"]
+    need(not sid or sid == tid, "different Codex thread")
     log(event="init", model=info["model"], provider=info.get("modelProvider"))
     call(
         3,
@@ -298,18 +321,25 @@ def codex(p, s, d, home):
             "threadId": tid,
             **({"effort": "high"} if s.model in RESPONSES_MODELS else {}),
             "environments": [],
-            "input": [dict(type="text", text=s.prompt, text_elements=[])],
+            "input": [dict(type="text", text=user_text, text_elements=[])],
         },
     )
+    if segment:
+        segment.sent()
     read_until(None)
     return tid
 
 
-def run_cli(harness, cli, d, prompt, tools, execute, *, mock=False, model=MODEL):
+def run_cli(harness, cli, d, prompt, tools, execute, *, mock=False, model=MODEL, segment=None):
     broker = Broker(d, harness, prompt, tools, execute, mock, model=model)
     try:
-        with tempfile.TemporaryDirectory(dir=d) as home:
-            thread = launch(cli, broker, d, Path(home))
+        if segment:
+            broker.segment = segment
+            broker.cache = segment.client_cache
+            thread = launch(cli, broker, d, segment.home, segment)
+        else:
+            with tempfile.TemporaryDirectory(dir=d) as home:
+                thread = launch(cli, broker, d, Path(home))
         need(not broker.failed and broker.usage, "client did not complete")
         return thread
     finally:

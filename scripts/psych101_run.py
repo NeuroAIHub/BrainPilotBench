@@ -31,6 +31,7 @@ from scripts.psych101_runtime.protocol import (
     sha,
 )
 from scripts.psych101_client import launch, translator
+from scripts import research_session as rs
 from scripts.psych101_transport import preflight
 from scripts.psych101_domain import Domain, SEEDS, write
 from scripts.psych101_storage import resolve_output, trace_area
@@ -104,7 +105,7 @@ def archive(folder, arm, team=None):
             "Raw trajectory mismatch",
         )
     record = dict(raw_sha256=checksum, arm_id=arm)
-    write(folder / "trace.json", record)
+    rs.save(folder / "trace.json", record)
     return record
 
 
@@ -184,6 +185,8 @@ def start(args):
             version=VERSION,
             protocol=PROTOCOL,
             bench_commit=revision(),
+            segment_protocol=1,
+            registration_sha256=None if mock else rs.digest(args.claim / "bench-registration.json"),
             limits=budget.limits(),
             synthetic=mock,
             fit_sha256=domain.fit_sha,
@@ -198,29 +201,7 @@ def start(args):
         preflight(folder, model=model)
         need(claim_for(args.claim, task, arm, entry, args.out) == record, "Claim changed")
         write(args.claim / "psych101-started.json", dict(run_id=rid, task=task, arm=arm))
-    try:
-        receipts = launch(
-            client,
-            cli,
-            domain.c.root,
-            domain.index,
-            folder,
-            prompt,
-            domain.system,
-            tr,
-            upstream=fixture.mock_provider if mock else None,
-        )
-    finally:
-        if (folder / "trajectory.jsonl").is_file():
-            archive(folder, arm, args.team)
-    need(
-        receipts
-        and all(
-            r["prompt_sha256"] == entry["prompt_sha256"] and r["requested_model"] == r["returned_model"] == model for r in receipts
-        ),
-        "Unexpected model or prompt",
-    )
-    domain.freeze()
+    research(args, folder, domain, entry, client, cli, tr, mock)
     if mock:
         domain.evaluate(["holdout", "valid"])
         for split in ("holdout", "valid"):
@@ -228,6 +209,79 @@ def start(args):
                 need(math.isclose(domain.check_score(split, seed)["nll"], math.log(2)), "Bad fixture NLL")
         need((folder / "workspace/model.py").read_text() == fixture.MODEL_FILE, "Workspace mismatch")
     print(json.dumps(dict(run_id=rid, frozen=True, synthetic=mock, model_called=not mock, seeds=SEEDS)))
+
+
+def research(args, folder, domain, entry, client, cli, tr, mock=False, resume=None):
+    before = (folder / "trajectory.jsonl").stat().st_size if resume else 0
+    try:
+        receipts = launch(
+            client, cli, domain.c.root, domain.index, folder, entry["prompt"], domain.system, tr,
+            upstream=fixture.mock_provider if mock else None, resume=resume,
+        )
+    finally:
+        path = folder / "trajectory.jsonl"
+        if path.is_file() and path.stat().st_size > before:
+            archive(folder, client["arm_id"], args.team)
+    need(
+        receipts and all(
+            r["prompt_sha256"] == entry["prompt_sha256"] and
+            r["requested_model"] == r["returned_model"] == client["model"] for r in receipts
+        ), "Unexpected model or prompt",
+    )
+    domain.freeze()
+
+
+def resume(args):
+    options = rs.resume_options(args)
+    rid = run_id(args.run_id)
+    folder = args.out / rid
+    need(folder.resolve(strict=True) == folder and args.claim, "Missing original claim or work directory")
+    info = read(folder / "launch.json")
+    task, arm = info["task"], info["arm"]
+    entry = contracts()[task]
+    client = profile(arm)
+    claim = args.claim.absolute()
+    need(claim == claim.resolve(strict=True) == args.team.absolute() / "02_runs/psychology" / task / arm / rid,
+         "Wrong original claim")
+    original = read(folder / "claim.json")
+    live = read(claim / "result.json")
+    need(
+        live["status"] in ("CLAIMED", "RUNNING", "REVIEW", "INFRA_ERR")
+        and not any(live.get(k) for k in ("test", "validation", "selected", "submitted_seeds"))
+        and all(original[k] == live[k] for k in (
+            "run_id", "task", "arm_id", "task_version", "prompt_sha256", "batch_id", "claimant"))
+        and read(claim / "psych101-started.json") == dict(run_id=rid, task=task, arm=arm)
+        and rs.digest(claim / "bench-registration.json") == info["registration_sha256"],
+        "Registration changed or result already submitted",
+    )
+    for path in claim.parent.glob("*/result.json"):
+        other = read(path)
+        if path.parent != claim and other["batch_id"] == live["batch_id"]:
+            need(other["claimed_at"] < original["claimed_at"]
+                 and other["status"] not in ("CLAIMED", "RUNNING", "PASS", "PENDING_EVAL"),
+                 "Another attempt exists")
+    need(not any((folder / f).exists() for f in
+                 ("generation.json", "frozen-manifest.json", "active-time.json", "bundle"))
+         and not any(folder.glob("*.receipt.json")), "Research already ended")
+    need(not info["synthetic"] and info["run_id"] == original["run_id"] == rid
+         and info["protocol"] == PROTOCOL and info["profile"] == client
+         and info["bench_commit"] and info["bench_commit"] == revision()
+         and info["limits"] == budget.limits()
+         and info["prompt_sha256"] == entry["prompt_sha256"] == rs.digest(folder / "prompt.md"),
+         "Unverified research identity")
+    domain = Domain(args.runtime, task, folder)
+    need(domain.runtime_sha256 == info["runtime"] and domain.fit_sha == info["fit_sha256"]
+         and contracts(domain.c.base)[task] == entry
+         and sha(domain.system.encode()) == info["system_sha256"] == rs.digest(folder / "system.md"),
+         "Changed runtime, data or instructions")
+    codex = client["harness"] == "codex"
+    cli = args.codex if codex else args.claude
+    need(cli.is_absolute() and version(cli) == client["harness_version"], "Changed client")
+    model = client["model"]
+    need(os.environ.get(PROVIDERS[model] + "_API_KEY"), "Missing provider key")
+    preflight(model=model)
+    research(args, folder, domain, entry, client, cli, translator() if codex else None, resume=options)
+    print(json.dumps(dict(run_id=rid, frozen=True, native_session_resumed=True, seeds=SEEDS)))
 
 
 def evaluate(args):
@@ -255,7 +309,7 @@ def evaluate(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=["plan", "run", "smoke", "evaluate"])
+    parser.add_argument("phase", choices=["plan", "run", "resume", "smoke", "evaluate"])
     parser.add_argument("--runtime", type=Path, default=os.environ.get("BPB_PSYCH101_RUNTIME"))
     parser.add_argument("--out", type=Path)
     parser.add_argument("--claim", type=Path)
@@ -266,7 +320,13 @@ def main():
     parser.add_argument("--claude", type=Path)
     parser.add_argument("--team", type=Path, default=os.environ.get("BRAINBENCH_ROOT"))
     parser.add_argument("--run-id")
+    rs.add_options(parser)
     args = parser.parse_args()
+    if args.phase != "resume":
+        need(not args.resume_skill and not args.authorize_resume, "Use resume for continuation")
+    else:
+        need(args.run_id and args.claim and not args.task and not args.arm, "Resume by original run and claim")
+
     os.umask(0o077)
     if args.runtime:
         args.runtime = args.runtime.resolve(strict=True)
@@ -287,6 +347,9 @@ def main():
         and not any((p / ".git").exists() for p in [args.out, *args.out.parents]),
         "Keep run artifacts outside Git",
     )
+    if args.phase == "resume":
+        resume(args)
+        return
     if args.phase == "evaluate":
         need(args.run_id, "Provide a frozen run ID")
         evaluate(args)

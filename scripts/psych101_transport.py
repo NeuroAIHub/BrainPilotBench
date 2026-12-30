@@ -39,15 +39,20 @@ def endpoint(model=MODEL):
     return url.hostname, url.port or 443
 
 
+class UpstreamError(ValueError):
+    """Explicit provider rejection or failed completion, separate from a local protocol error."""
+
+
 def completed_response(data):
     for line in data.splitlines():
         if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
             continue
         event = loads(line[5:])
-        need(event.get("type") not in ("response.failed", "error"), "Failed Responses stream")
+        if event.get("type") in ("response.failed", "error"):
+            raise UpstreamError("Failed Responses stream")
         if event.get("type") == "response.completed":
             return event["response"]
-    raise ValueError("Incomplete Responses stream")
+    raise UpstreamError("Incomplete Responses stream")
 
 
 def retry_after(header):
@@ -160,13 +165,14 @@ class Transport:
                             delay = max(delay, retry_after(response.getheader("Retry-After")))
                             self.log("rate_limited", attempt=attempt, wait_s=delay)
                             self.cooldown(delay)
-                            need(attempt < MAX_ATTEMPTS, "Provider HTTP 429")
+                            if attempt == MAX_ATTEMPTS:
+                                raise UpstreamError("Provider HTTP 429")
                         else:
                             if response.status != 200:
                                 self.log("http_error", status=response.status, attempt=attempt)
                                 if response.status >= 500:
                                     self.cooldown(COOLDOWN)
-                                raise ValueError(f"Provider HTTP {response.status}")
+                                raise UpstreamError(f"Provider HTTP {response.status}")
                             data = response.read(RESULT_LIMIT + 1)
                             need(len(data) <= RESULT_LIMIT, "服务响应过大")
                             if responses and response.getheader("Content-Type", "").startswith("text/event-stream"):

@@ -89,7 +89,7 @@ For **standalone** execution the following command issues a local schedule and p
 
 ```sh
 ROOT_ID=$("$LAB_PY" -IB scripts/alignment_run.py local --model "$MODEL" --harness "$HARNESS" \
-  --dev-sha256 "$DEV_SHA" --owner-sha256 "$OWNER_SHA" --retries 1 \
+  --dev-sha256 "$DEV_SHA" --owner-sha256 "$OWNER_SHA" --retries 0 \
   --exchange "$EXCHANGE" --key-file "$KEY_FILE")
 ```
 
@@ -101,7 +101,11 @@ For an authorized live run only, set `HARNESS` to `codex` or `claude-code` and `
   --uid "$LAB_UID" --data "$DEV" --manifest "$WORK/dev.json"
 ```
 
-The first attempt reserves its ID before any model exchange. A confirmed upstream interruption before sealing activates the next reserved ID, by default once. Authentication failures, local errors, voluntary stops, missing reports, bad submissions and a 45-minute deadline cannot activate it. Each attempt has a fresh workspace and clock. The `started.json` marker and authenticated `session.json` live in `$EXCHANGE/$ROOT_ID/$ATTEMPT_ID`. Preserve raw CLI trajectories in this protected channel. A session ending in `SEALED` prints its attempt ID and seal digest. A disconnect after sealing retains that delivery. Never delete a start marker to retry an unknown outcome.
+### Continue interrupted research
+
+A registered attempt uses one native session and one 45-minute active research clock. A service interruption stops the launcher. Preserve the operator-only directory including `client-home`, `episode`, `segments`, the exchange and the original key. Never delete the start marker. The submission tool is single-use. If the connection fails after submission, wait for a verified natural end before grading.
+
+Use the [same-session checklist](../../scripts/research-resume.md) first. With authorization, reuse all original `start` arguments and the exact original release, change the subcommand to `resume`, and add `--resume-skill "$INTERNAL" --authorize-resume "$CHECKPOINT"`. The checkpoint identifies the last private segment receipt. A new interruption requires a new review. Preserve the signed segment chain when moving records between operators. Only a naturally completed `SEALED` session with verified aggregate evidence may proceed to grading.
 
 ### Independent grading
 

@@ -10,10 +10,10 @@ from . import broker, runner
 class Adapter(unittest.TestCase):
     def test_status(self):
         broker.check_status(200)
-        for status in (408, 429, 500, 502, 503, 504, 529):
+        for status in (401, 403, 408, 429, 500, 502, 503, 504, 529):
             with self.assertRaises(broker.Interruption):
                 broker.check_status(status)
-        for status in (400, 401, 403, 404, 409, 422):
+        for status in (400, 404, 409, 422):
             with self.assertRaises(ValueError):
                 broker.check_status(status)
         for url in ("http://example.org", "https://user@example.org", "https://example.org/?key=x"):

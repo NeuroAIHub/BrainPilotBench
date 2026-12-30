@@ -2,6 +2,7 @@
 
 import io
 import os
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from . import broker, grading, official, release, runner, wire
+from scripts import research_session as rs
 from . import test_runtime as fixture
 
 
@@ -111,8 +113,10 @@ class Files(unittest.TestCase):
             self.assertEqual(list(a.runtime.iterdir()), [])
 
     def test_exit_precedence(self):
-        for kind in ("completed", "deadline", "local", "upstream"):
-            self.assertEqual(runner.decision(True, kind), "SEALED")
+        self.assertEqual(runner.decision(True, "completed"), "SEALED")
+        self.assertEqual(runner.decision(True, "upstream"), "INTERRUPTED")
+        self.assertEqual(runner.decision(True, "deadline"), "DEADLINE")
+        self.assertEqual(runner.decision(True, "local"), "INFRA")
         self.assertEqual(runner.decision(False, "completed", True), "INVALID")
         self.assertEqual(runner.decision(False, "completed"), "STOPPED")
         self.assertEqual(runner.decision(False, "local"), "INFRA")
@@ -122,17 +126,26 @@ class Files(unittest.TestCase):
 
 def simulate(a, case):
     """Only this test module substitutes the provider. Real launcher, broker and isolated lab."""
-    sequence = iter([-1, 0, 1, 2] if case == "interruption" else [0, 1, 2])
+    continuing = getattr(a, "action", None) == "resume"
+    if case == "interruption":
+        sequence = iter([1, 2] if continuing else [0, -1])
+    elif case == "late" and continuing:
+        sequence = iter([2])
+    else:
+        sequence = iter([0, 1, 2])
 
     def fake_service(request):
         n = next(sequence)
         if n == -1:
             broker.check_status(503)
-        if n == 2 and case == "late":
+        if n == 2 and case == "late" and not continuing:
             broker.check_status(503)
         native = request["model"] in broker.RESPONSES_MODELS
         if native:
             request = dict(request, messages=request["input"])
+        if continuing and ((n == 1 and case == "interruption") or case == "late"):
+            # The previous tool return precedes the sole continuation message.
+            request = dict(request, messages=[dict(content=request["messages"])])
         msg = broker.fake(n, request, "" if a.harness == "codex" else "mcp__lab__")
         if n == 1:
             block = msg["content"][0]
@@ -166,7 +179,7 @@ def simulate(a, case):
     "requires both local CLIs and two dedicated sandbox UIDs",
 )
 class CliTest(unittest.TestCase):
-    def exercise(self, harness, model, case, agent=broker.MODEL):
+    def exercise(self, harness, model, case, agent=broker.MODEL, *, rollout_only=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             a = temporary_settings(root, model, harness)
@@ -180,13 +193,38 @@ class CliTest(unittest.TestCase):
             outcome = simulate(a, case)
             with self.assertRaises(ValueError):
                 runner.start(a)
-            index = int(case == "interruption")
-            self.assertEqual(len(list(a.runtime.iterdir())), 1 + index)
-            if index:
-                self.assertEqual(
-                    wire.load(a.runtime / a.run_id / "session.json")["decision"], "INTERRUPTED"
+            self.assertEqual(len(list(a.runtime.iterdir())), 1)
+            if case in ("interruption", "late"):
+                self.assertEqual(outcome, "INTERRUPTED")
+                first = wire.load(a.runtime / a.run_id / "session.json")
+                self.assertIsNone(first["seal"])
+                self.assertFalse((folder / a.run_id / "score.json").exists())
+                if rollout_only:
+                    home = a.runtime / a.run_id / "client-home"
+                    saved = home.rename(root / "saved-client")
+                    (rollout,) = (saved / "sessions").glob("**/rollout-*.jsonl")
+                    restored = home / rollout.relative_to(saved)
+                    home.mkdir(mode=0o700)
+                    restored.parent.mkdir(parents=True)
+                    shutil.copyfile(a.runtime / a.run_id / "trajectory.jsonl", restored)
+                a.action = "resume"
+                a.authorize_resume = first["checkpoint"]
+                opts = dict(
+                    authorization=a.authorize_resume,
+                    message="Continue the original task.",
+                    skill_commit="a" * 40,
                 )
-            ref = ticket["attempts"][index]
+                if os.getenv("BPB_TEST_INTERNAL"):
+                    opts.update(rs.policy(Path(os.environ["BPB_TEST_INTERNAL"])))
+                with patch.object(rs, "resume_options", return_value=opts):
+                    outcome = simulate(a, case)
+                    with self.assertRaises(ValueError):
+                        simulate(a, case)
+                second = wire.load(a.runtime / a.run_id / "session.json")
+                self.assertTrue(second["native_session_resumed"])
+                self.assertEqual(second["previous_session"], wire.fingerprint(first))
+                self.assertGreater(second["seconds"], first["seconds"])
+            ref = ticket["attempts"][0]
             rid = ref["run_id"]
             d = a.runtime / rid
             session = wire.load(d / "session.json")
@@ -258,9 +296,12 @@ class CliTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     grading.evaluate(a)
 
-    def test_both_clients_retry_and_grade(self):
+    def test_both_clients_resume_and_grade(self):
         self.exercise("codex", "distilgpt2", "interruption")
         self.exercise("claude-code", "alexnet", "interruption")
+
+    def test_codex_restores_the_original_native_rollout_without_sqlite(self):
+        self.exercise("codex", "distilgpt2", "interruption", "glm-5.3", rollout_only=True)
 
     def test_glm_both_clients(self):
         self.exercise("codex", "distilgpt2", "normal", "glm-5.3")

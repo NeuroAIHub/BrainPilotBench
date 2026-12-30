@@ -56,7 +56,7 @@ class Interruption(Exception):
 
 
 def check_status(status):
-    if status in (408, 429, 500, 502, 503, 504, 529):
+    if status in (401, 403, 408, 429, 500, 502, 503, 504, 529):
         raise Interruption(f"HTTP {status}")
     need(status == 200, "provider rejected the request")
 
@@ -118,7 +118,8 @@ def completed_response(body):
         if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
             continue
         event = tr.strict_json(line[5:])
-        need(event.get("type") not in ("response.failed", "error"), "failed Responses exchange")
+        if event.get("type") in ("response.failed", "error"):
+            raise Interruption("failed Responses exchange")
         if event.get("type") in ("response.completed", "response.incomplete"):
             return event["response"]
     raise Interruption("incomplete Responses stream")
@@ -207,6 +208,7 @@ class Broker(http.server.HTTPServer):
         self.failed = False
         self.messages = set()
         self.interruption = None
+        self.segment = None
         if not mock:
             credentials(model)
         super().__init__(("127.0.0.1", 0), Handler)
@@ -217,6 +219,8 @@ class Broker(http.server.HTTPServer):
         self.worker.start()
 
     def log(self, **kw):
+        if self.segment:
+            kw["segment_id"] = self.segment.path.name
         append(self.dest / "transport.jsonl", **kw)
 
     def respond(self, native, stream):
@@ -241,7 +245,7 @@ class Broker(http.server.HTTPServer):
         usage["cache_read_input_tokens"] = cached
         usage["input_tokens"] -= cached
         self.usage.append(usage)
-        self.log(event="response", returned_model=msg["model"], usage=usage, stop_reason=msg["status"])
+        self.log(event="response", returned_model=msg["model"], response_id=hashlib.sha256(msg["id"].encode()).hexdigest(), usage=usage, provider_usage=msg["usage"], stop_reason=msg["status"])
         for part in msg["output"]:
             need(part.get("type") in ("reasoning", "message", "function_call"), "unexpected response item")
             if part["type"] == "function_call":
@@ -272,6 +276,8 @@ class Broker(http.server.HTTPServer):
             {t["name"] for t in native["tools"]} == allowed and len(native["tools"]) == 2,
             "unexpected tools",
         )
+        if self.segment:
+            self.segment.confirm(native["input"] if self.model in RESPONSES_MODELS else native["messages"])
         if self.model in RESPONSES_MODELS:
             return self.respond(native, request.get("stream"))
         need(
@@ -318,7 +324,7 @@ class Broker(http.server.HTTPServer):
             "invalid token counts",
         )
         self.usage.append(usage)
-        self.log(event="response", returned_model=self.model, usage=usage, stop_reason=msg["stop_reason"])
+        self.log(event="response", returned_model=self.model, response_id=hashlib.sha256(msg["id"].encode()).hexdigest(), usage=usage, provider_usage=msg["usage"], stop_reason=msg["stop_reason"])
         for item in msg["content"]:
             if item.get("type") != "tool_use":
                 continue
