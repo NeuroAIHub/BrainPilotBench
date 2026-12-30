@@ -3,7 +3,6 @@
 import json
 import math
 import os
-import signal
 import struct
 import subprocess
 import tempfile
@@ -22,20 +21,6 @@ import score_isolated as sc
 def save(path, obj):
     with path.open("xb") as f:
         f.write(enc(obj))
-
-
-@contextmanager
-def score_deadline(seconds):
-    def expired(*_):
-        raise TimeoutError("scoring timeout")
-
-    previous = signal.signal(signal.SIGALRM, expired)
-    signal.alarm(seconds)
-    try:
-        yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, previous)
 
 
 def conditional_summary(rows):
@@ -209,7 +194,8 @@ class Evaluation:
             proc.stdout.close()
             log.close()
 
-    def score_one(self, t, k, split):
+    def score_one(self, t, k, split, stage):
+        stage.remaining()
         import numpy as np
 
         d = self.c.folder
@@ -223,19 +209,24 @@ class Evaluation:
         spec["splits"][split] = info
         seconds = min(2380, (spec["scoring_timeout_min"] - 5) * 60)
         need(seconds > 0, "Only complete, bounded splits may be scored")
-        with score_deadline(seconds), self.worker(t, k, split) as pipes, path.open("rb") as stream:
+        with (
+            stage.score_deadline(seconds) as deadline,
+            self.worker(t, k, split) as pipes,
+            path.open("rb") as stream,
+        ):
             worker = ByteWorker(*pipes)
             result = sc.score_seed(
                 self.c.submission(t),
                 k,
                 (json.loads(line) for line in stream),
                 spec,
-                time.monotonic() + seconds,
+                deadline,
                 None,
                 split=split,
                 worker_factory=lambda *_: worker,
                 observe_response=worker.observe,
             )
+        stage.remaining()
         detail = worker.detail
         count = result["responses"]
         need(len(detail) == info["rows"], "Participant coverage mismatch")

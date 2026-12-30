@@ -1,4 +1,4 @@
-"""One fresh CLI session per registered attempt. Only structured tool calls can seal."""
+"""One native research session per attempt. Resume only an authenticated interruption."""
 
 import json
 import os
@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+from scripts import research_session as rs
 from . import broker, resources, wire
 from .broker import MODEL
 from .client import run_cli
@@ -24,7 +25,7 @@ def now():
 
 
 def decision(sealed, exit_kind, rejected=False):
-    if sealed:
+    if sealed and exit_kind == "completed":
         return "SEALED"
     if exit_kind == "upstream":
         return "INTERRUPTED"
@@ -65,7 +66,7 @@ def verify_version(binary, profile):
         need(output[0] == expected and "Claude Code" in " ".join(output), "wrong Claude Code version")
 
 
-def usage(d):
+def usage(d, model=MODEL):
     items = (
         [json.loads(line) for line in (d / "transport.jsonl").read_text().splitlines()]
         if (d / "transport.jsonl").exists()
@@ -74,16 +75,17 @@ def usage(d):
     counts = Counter()
     for item in items:
         if item["event"] == "response":
+            need(item["returned_model"] == model, "unexpected response model")
             counts.update(item["usage"])
     efforts = {item.get("sent_effort") for item in items if item["event"] == "request"}
     return dict(
-        returned_model=MODEL if counts else None,
+        returned_model=model if counts else None,
         token_counts=dict(counts),
         sent_effort=next(iter(efforts)) if len(efforts) == 1 else None,
     )
 
 
-def smoke(harness, cli):
+def smoke(harness, cli, model=MODEL):
     from .session import TOOLS
 
     seen = []
@@ -102,6 +104,7 @@ def smoke(harness, cli):
             TOOLS,
             call,
             mock=True,
+            model=model,
         )
         rows = [json.loads(line) for line in (d / "transport.jsonl").read_text().splitlines()]
         need(
@@ -118,25 +121,45 @@ def attempt(a, ticket, ref, root, key, peers):
     rid = ref["run_id"]
     d = a.runtime / rid
     dest = root / rid
-    # Exclusive claims on both the durable exchange and local workspace. Never
-    # remove a marker, even if the process dies before receiving a response.
-    dest.mkdir(mode=0o700)
-    d.mkdir(mode=0o700)
-    start = dict(
-        binding=binding,
-        started_at=now(),
-        prompt_sha256=ticket["prompt_sha256"],
-        profile=ticket["profile"],
-    )
-    wire.send(dest / "started.json", "started", start, key)
-    wire.put(d / "binding.json", binding)
-    print(rid, "RUNNING", flush=True)
-    began = time.monotonic()
+    resume = getattr(a, "action", None) == "resume"
     episode = d / "episode"
-    lab = None
-    kind = "local"
-    old = signal.getsignal(signal.SIGALRM)
-    try:
+    if resume:
+        options = rs.resume_options(a)
+        wire.directory(d)
+        wire.directory(dest)
+        start = wire.bound(dest / "started.json", "started", binding, key)
+        prev = wire.bound(dest / "session.json", "session", binding, key)
+        need(
+            prev == wire.load(d / "session.json")
+            and prev["started_sha256"] == wire.fingerprint(start)
+            and prev["decision"] == "INTERRUPTED"
+            and prev["exit_kind"] == "upstream"
+            and prev["checkpoint"] == options["authorization"]
+            and prev["trace"]["sha256"] == wire.file_hash(dest / "trajectory.jsonl")
+            and prev["lab_sha256"] == wire.file_hash(episode / "lab.json")
+            and start["profile"] == ticket["profile"]
+            and start["prompt_sha256"] == ticket["prompt_sha256"]
+            and not (dest / "score.json").exists()
+            and wire.load(d / "binding.json") == binding,
+            "not an authenticated paused run",
+        )
+        lab = Lab(episode, peers=peers)
+        need(lab.uid == a.uid and lab.model == ticket["target"], "wrong original lab")
+        for name, checksum in lab.files.items():
+            need(wire.file_hash(lab.box / "data" / name) == checksum, "development inputs changed")
+        parent = wire.fingerprint(prev)
+    else:
+        options = parent = None
+        dest.mkdir(mode=0o700)
+        d.mkdir(mode=0o700)
+        start = dict(
+            binding=binding,
+            started_at=now(),
+            prompt_sha256=ticket["prompt_sha256"],
+            profile=ticket["profile"],
+        )
+        wire.send(dest / "started.json", "started", start, key)
+        wire.put(d / "binding.json", binding)
         lab = Lab.create(
             episode,
             ticket["target"],
@@ -147,20 +170,59 @@ def attempt(a, ticket, ref, root, key, peers):
             peers=peers,
             binding=binding,
         )
+    profile = ticket["profile"]
+    identity = dict(
+        binding=binding,
+        harness=profile["harness"],
+        profile=profile,
+        prompt_sha256=ticket["prompt_sha256"],
+        uid=lab.uid,
+        tools=TOOLS,
+    )
+    with rs.Segment(d, lab.box / "work", identity, metadata()["limits"]["seconds"], options) as segment:
+        if resume:
+            need(segment.elapsed == prev["seconds"], "clock differs from receipt")
+        return research(a, ticket, d, dest, key, start, lab, segment, parent)
+
+
+def research(a, ticket, d, dest, key, start, lab, segment, parent):
+    binding = start["binding"]
+    rid = d.name
+    episode = lab.root
+    print(rid, "RESUMING" if parent else "RUNNING", flush=True)
+    kind = "local"
+    reason = None
+    old = signal.getsignal(signal.SIGALRM)
+    clock = wire.load(episode / "clock.json")
+    segment.begin()
+    clock["start"] = segment.started - segment.elapsed
+    wire.put(episode / "clock.json", clock, replace=True)
+    try:
         signal.signal(signal.SIGALRM, timeout)
         signal.setitimer(signal.ITIMER_REAL, lab.remaining())
-        run_cli(ticket["profile"]["harness"], a.cli.resolve(), d, ticket["prompt"], TOOLS, lab.execute)
+        run_cli(
+            ticket["profile"]["harness"],
+            a.cli.resolve(),
+            d,
+            ticket["prompt"],
+            TOOLS,
+            lab.execute,
+            model=ticket["profile"]["model"],
+            segment=segment,
+        )
         kind = "completed"
-    except broker.Interruption:
-        kind = "upstream"
+    except broker.Interruption as exc:
+        kind, reason = "upstream", str(exc)
     except TimeoutError:
         kind = "deadline"
     except Exception as exc:
-        wire.put(d / "error.json", dict(kind=type(exc).__name__))
+        wire.put(segment.path / "error.json", dict(kind=type(exc).__name__))
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, old)
-    elapsed = round(time.monotonic() - began, 3)
+    elapsed = time.monotonic() - segment.started
+    if elapsed + segment.elapsed >= segment.limit and kind == "upstream":
+        kind = "deadline"
     finished = now()
     seal = episode / "seal.json"
     tools = episode / "tools.jsonl"
@@ -171,40 +233,79 @@ def attempt(a, ticket, ref, root, key, peers):
     trace_sha = None
     if trace.exists() and trace.stat().st_size:
         trace_sha = wire.file_hash(trace)
-        with trace.open("rb") as src, (dest / "trajectory.jsonl").open("xb") as dst:
-            shutil.copyfileobj(src, dst)
-        need(wire.file_hash(dest / "trajectory.jsonl") == trace_sha, "trajectory changed")
-    elif seal.exists():
+    elif result == "SEALED":
         result = "REVIEW"
-    if lab:
+    if result != "INTERRUPTED":
         try:
             lab.probe("after")
         except (RuntimeError, ValueError, OSError):
             result = "REVIEW"
-    counts = usage(d)
-    if seal.exists() and (not counts["returned_model"] or not counts["token_counts"]):
+    counts = usage(d, ticket["profile"]["model"])
+    if result == "SEALED" and (not counts["returned_model"] or not counts["token_counts"]):
         result = "REVIEW"
+    events = Counter(
+        x["event"] for x in rs.lines(d / "transport.jsonl") if x.get("segment_id") == segment.path.name
+    )
+    segment.finish(
+        {"upstream": "interrupted", "deadline": "deadline", "completed": "completed"}.get(kind, "review"),
+        elapsed,
+        reason,
+        [
+            "binding.json",
+            "trajectory.jsonl",
+            "trace.jsonl",
+            "transport.jsonl",
+            "app-server.jsonl",
+            "episode/clock.json",
+            "episode/lab.json",
+            "episode/tools.jsonl",
+            "episode/seal.json",
+            "episode/submission/solution.py",
+            "episode/submission/report.md",
+        ],
+        events["response"],
+        events["request"] - events["response"],
+    )
+    # A seal before an interrupted final turn remains a checkpoint, ineligible for grading.
+    delivered = result == "SEALED"
     session = dict(
         binding=binding,
         started_sha256=wire.fingerprint(start),
         finished_at=finished,
-        seconds=elapsed,
+        seconds=segment.elapsed,
         exit_kind=kind,
         decision=result,
         rejected=rejected,
-        seal=wire.load(seal) if seal.exists() else None,
-        seal_sha256=wire.file_hash(seal) if seal.exists() else None,
-        lab_sha256=wire.file_hash(episode / "lab.json") if lab else None,
+        seal=wire.load(seal) if delivered else None,
+        seal_sha256=wire.file_hash(seal) if delivered else None,
+        lab_sha256=wire.file_hash(episode / "lab.json"),
         trace=dict(
             sha256=trace_sha,
             calls=len(calls),
-            submissions=sum(x["name"] == "submit" and not x["status"] for x in calls),
+            submissions=sum(x["name"] == "submit" and not x["status"] for x in calls) if delivered else 0,
         ),
         visibility=visibility(episode),
+        previous_session=parent,
+        checkpoint=rs.digest(segment.path / "end.json"),
+        segment_id=segment.path.name,
+        native_session_resumed=bool(parent),
         **counts,
     )
-    wire.put(d / "session.json", session)
-    wire.send(dest / "session.json", "session", session, key)
+    # Keep each signed receipt immutable. The top-level pair is the current view.
+    history = dest / "segments"
+    history.mkdir(mode=0o700, exist_ok=True)
+    branch = wire.directory(history) / segment.path.name
+    branch.mkdir(mode=0o700)
+    if trace_sha:
+        shutil.copyfile(trace, branch / "trajectory.jsonl")
+        need(wire.file_hash(branch / "trajectory.jsonl") == trace_sha, "trajectory changed")
+        tmp = branch / "current"
+        shutil.copyfile(trace, tmp)
+        os.replace(tmp, dest / "trajectory.jsonl")
+    shutil.copyfile(segment.path / "end.json", branch / "end.json")
+    wire.send(branch / "session.json", "session", session, key)
+    wire.put(d / "session.json", session, replace=bool(parent))
+    wire.put(dest / "session.json", wire.load(branch / "session.json"), replace=bool(parent))
     print(rid, result, session["seal_sha256"] or "", flush=True)
     return result
 
@@ -218,27 +319,18 @@ def start(a):
         not a.runtime.is_relative_to(root.parent) and not root.parent.is_relative_to(a.runtime),
         "keep workspaces separate",
     )
+    resume = getattr(a, "action", None) == "resume"
     for ref in ticket["attempts"]:
+        if resume and ref["run_id"] == a.run_id:
+            continue
         for base in (root, a.runtime):
             need(
                 not os.path.lexists(base / ref["run_id"]),
                 "attempt already started or unknown, review its receipts",
             )
-    need(
-        type(a.uid) is int and 0 < a.uid < 2**31 and os.geteuid() == 0, "use the isolated operator host"
-    )
+    need(type(a.uid) is int and 0 < a.uid < 2**31 and os.geteuid() == 0, "use the isolated operator host")
     verify_version(a.cli.resolve(), ticket["profile"])
     resources.verify(a.data, ticket["target"], "development", a.manifest, ticket["development_manifest"])
-    broker.credentials()
-    peers = [p for p in a.runtime.glob("run-*") if not p.is_symlink()]
-    for ref in ticket["attempts"]:
-        # A retry may follow a long call. Recheck both the release and binary
-        # on the new attempt instead of using mutable files from the first one.
-        if ref != ticket["attempts"][0]:
-            wire.verify(ticket, metadata(), a.run_id)
-            verify_version(a.cli.resolve(), ticket["profile"])
-        result = attempt(a, ticket, ref, root, key, peers)
-        if result != "INTERRUPTED":
-            break
-        peers.append(a.runtime / ref["run_id"])
-    return result
+    broker.credentials(ticket["profile"]["model"])
+    peers = [p for p in a.runtime.glob("run-*") if not p.is_symlink() and p.name != a.run_id]
+    return attempt(a, ticket, ticket["attempts"][0], root, key, peers)

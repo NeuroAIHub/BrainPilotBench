@@ -162,7 +162,8 @@ def verify(ticket, release, root):
         check(ticket["prompt_sha256"] == spec["prompt_sha256"], "unexpected task text")
     else:
         check(
-            sha(text.partition("\n")[2].encode()) == spec["body_sha256"],
+            ticket["scope"] == "legacy"
+            and sha(text.partition("\n")[2].encode()) == spec["legacy_body_sha256"],
             "unexpected historical prompt or budget",
         )
     attempts = ticket["attempts"]

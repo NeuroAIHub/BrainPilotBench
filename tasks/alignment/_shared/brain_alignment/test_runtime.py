@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -100,6 +101,7 @@ class Contract(unittest.TestCase):
         for m in MODELS:
             self.assertTrue(prompt(m).startswith("# Brain-Score Alignment for " + m + "\n"))
             self.assertIn("no cumulative token budget", prompt(m))
+            self.assertIn("no limit on the number of calls to run_python", prompt(m))
             resources.records(m, records(m))
 
     def test_tools(self):
@@ -172,6 +174,37 @@ class Contract(unittest.TestCase):
             with self.assertRaises(sandbox.InvalidProgram):
                 sandbox.regular(f)
 
+    def test_resnet_validation_maps_each_layer_once(self):
+        from . import worker
+
+        model = "resnet50_imagenet_full"
+        _, count, *indices = VISION[model]
+        meta = dict(model=model, names=list(map(str, range(count))), registered=dict(zip(REGIONS, indices)))
+        seen = []
+
+        def represent(layers, info):
+            seen.append(len(layers[0]))
+            self.assertEqual(len(layers), count)
+            self.assertTrue(all(not layer.flags.writeable for layer in layers))
+            for index, layer in enumerate(layers):
+                np.testing.assert_array_equal(layer[:, 0], index + np.arange(len(layer)))
+            return {k: layers[i] for k, i in info["registered"].items()}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            write(folder / "model.json", meta)
+            for i in range(count):
+                np.save(folder / f"layer-{i}.npy", (i + np.arange(12, dtype="f4"))[:, None])
+            with (
+                patch.object(worker, "DATA", folder),
+                patch.object(worker, "save") as save,
+                patch.object(np, "load", wraps=np.load) as load,
+            ):
+                worker.validate(model, SimpleNamespace(represent=represent, reproduce=reproduction))
+            self.assertEqual(seen, [8, 3, 1])
+            self.assertEqual(load.call_count, count)
+            save.assert_called_once_with("check.json", {"dims": dict.fromkeys(REGIONS, 1), "batches": seen})
+
     def test_relocate(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -189,6 +222,17 @@ class Contract(unittest.TestCase):
     os.environ.get("ALIGNMENT_TEST_UIDS"), "set two dedicated test UIDs on an isolated Linux host"
 )
 class Integration(unittest.TestCase):
+    def test_resnet_submission_under_worker_fd_limit(self):
+        uid, _ = map(int, os.environ["ALIGNMENT_TEST_UIDS"].split(","))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            model = "resnet50_imagenet_full"
+            dev, _ = fixture(root, model)
+            lab = Lab.create(root / "episode", model, uid, root / "dev", root / "dev.json", dev)
+            rc, message = lab.execute("submit", dict(source=SOURCE, report="synthetic"))
+            self.assertEqual(rc, 0, message)
+            self.assertEqual(read(lab.root / "seal.json")["dims"], dict.fromkeys(REGIONS, 2))
+
     def test_hidden_contract_and_lab_budget(self):
         u, v = map(int, os.environ["ALIGNMENT_TEST_UIDS"].split(","))
         with tempfile.TemporaryDirectory() as tmp:
@@ -197,7 +241,11 @@ class Integration(unittest.TestCase):
             lab = Lab.create(root / "episode", "distilgpt2", u, root / "dev", root / "dev.json", dev)
             clock = read(lab.root / "clock.json")
             write(lab.root / "clock.json", dict(clock, calls=40), replace=True)
-            self.assertIn("No lab calls", lab.execute("run_python", {"code": "pass"})[1])
+            rc, text = lab.execute("run_python", {"code": "print('score 1')"})
+            self.assertEqual(rc, 0)
+            self.assertIn("calls used 41.", text)
+            self.assertNotIn("Prioritize", text)
+            self.assertEqual(read(lab.root / "clock.json")["calls"], 41)
             changed = SOURCE.replace("return layers[ref]", "return layers[ref] + len(layers[ref])")
             self.assertEqual(lab.execute("submit", dict(source=changed, report="test"))[0], 0)
             with self.assertRaises(sandbox.InvalidProgram):

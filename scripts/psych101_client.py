@@ -1,4 +1,4 @@
-"""Single-session CLI transport for the two registered Flash profiles.
+"""Single-session CLI transport for the registered Psych-101 profiles.
 
 Only the controller has the real provider key. The CLI receives a short-lived
 loopback token. Preserve the CLI stream verbatim, outside the checkout.
@@ -16,18 +16,19 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
-from scripts.psych101_runtime.protocol import MODEL, enc, loads, need, sha
-from scripts.psych101_transport import provider
+from scripts.psych101_runtime.protocol import MODEL, OPUS_MODEL, PROVIDERS, RESPONSES, enc, loads, need, profile as planned_profile, sha
+from scripts.psych101_transport import UpstreamError, provider
+from scripts import messages_stream as sse, research_session as rs
+from scripts.provider_transport import CLIENT_TIMEOUT_MS
 from scripts.psych101_fit import SESSION_SECONDS, remaining
 
 TOOL = "mcp__fit__python"
 TOOLS = frozenset((TOOL, "mcp__fit__write_file", "mcp__fit__read_file"))
 LIMIT = 16 * 1024 * 1024
-TRANSLATOR_SHA = "00c60830bb10f6594062156933d180c85196516506bd0de43744e94f56c415cb"
+TRANSLATOR_SHA = "796991d7e5af5cfeed2b9bcb2ca39ec2aad2984dd854562bc731ff7c172d3fd4"
 
 
 @cache
@@ -40,7 +41,7 @@ def translator():
     spec = importlib.util.spec_from_file_location("flash_translation", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    need(module.MODEL == MODEL, "Unexpected translator model")
+    need(module.MODEL == MODEL and set(PROVIDERS) - {*RESPONSES, OPUS_MODEL} <= module.SUPPORTED_MODELS, "Unexpected translator model")
     return module
 
 
@@ -55,19 +56,56 @@ def texts(messages):
             yield from (b["text"] for b in content if b["type"] in ("text", "input_text"))
 
 
+def native_request(request, tools, history, system):
+    need(history and not request.get("previous_response_id") and not request.get("conversation"),
+         "Expected stateless request with registered prompt")
+    need(all(t.get("type") == "function" for t in tools), "Unexpected tool type")
+    reasoning = dict(request.get("reasoning") or {})
+    need(reasoning.get("effort", "high") == "high", "Expected high reasoning")
+    return dict(model=request["model"], tools=tools, input=history, instructions=system,
+                reasoning=dict(reasoning, effort="high"), store=False, stream=True,
+                parallel_tool_calls=False, include=["reasoning.encrypted_content"])
+
+
+def check_native(message):
+    need(message.get("object") == "response" and message["status"] == "completed",
+         "Incomplete Responses reply")
+    for item in message["output"]:
+        need(item["type"] in ("message", "function_call", "reasoning"), "Unexpected response item")
+        if item["type"] == "function_call":
+            need(item["name"] in TOOLS, "拒绝未授权工具")
+    usage = message["usage"]
+    inp, out = usage["input_tokens"], usage["output_tokens"]
+    cached = (usage.get("input_tokens_details") or {}).get("cached_tokens", 0)
+    need(all(type(v) is int and v >= 0 for v in (inp, out, cached)) and cached <= inp,
+         "Invalid Responses token counts")
+    return dict(input_tokens=inp - cached, cache_read_input_tokens=cached, output_tokens=out)
+
+
 class Bridge(http.server.HTTPServer):
-    def __init__(self, folder, prompt, translation, upstream):
-        self.deadline = time.monotonic() + SESSION_SECONDS
+    def __init__(self, folder, prompt, translation, upstream, *, model=MODEL):
+        need(model in PROVIDERS, "Unexpected model")
+        self.model = model
+        self.started = time.monotonic()
+        self.deadline = self.started + SESSION_SECONDS
         self.folder, self.prompt = folder, prompt
         self.translation, self.upstream = translation, upstream
         self.cache, self.receipts = {}, []
+        self.seen = set()
         self.failed = False
+        self.interruption = None
+        self.segment = None
         self.secret = secrets.token_hex(32)
         super().__init__(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server_port}"
 
-    def dispatch(self, request):
-        need(request["model"] == MODEL, "请求模型不符")
+    def log_stream(self, **details):
+        with (self.folder / "transport.jsonl").open("a", encoding="utf8") as f:
+            print(json.dumps(dict(at=time.time(), **details)), file=f)
+
+    def dispatch(self, request, relay=None):
+        need(request["model"] == self.model, "请求模型不符")
+        responses = self.model in RESPONSES
         if self.translation:
             # Codex also advertises built-ins. They must never be sent or called.
             allowed = [t for t in request.get("tools", []) if t.get("name") in TOOLS]
@@ -85,16 +123,28 @@ class Bridge(http.server.HTTPServer):
                 if item.get("type") == "function_call" and item.get("namespace") == "mcp__fit":
                     item = dict(item, name="mcp__fit__" + item["name"])
                     need(item["name"] in TOOLS, "Unexpected tool call")
+                    if responses:
+                        item.pop("namespace")
                 history.append(item)
-            native, kinds = self.translation.translate_request(
-                dict(request, tools=allowed, input=history), self.cache, allowed_tools=TOOLS
-            )
+            if responses:
+                native = native_request(request, allowed, history, self.system)
+            else:
+                native, kinds = self.translation.translate_request(
+                    dict(request, tools=allowed, input=history), self.cache, allowed_tools=TOOLS, model=self.model
+                )
         else:
-            native = dict(request, stream=False)
-        native["system"] = self.system
+            need(not responses, "GPT requires Codex")
+            native = dict(request, stream=bool(request.get("stream")))
+        need(native["model"] == self.model, "转换后模型不符")
         need(sorted(t["name"] for t in native.get("tools", [])) == sorted(TOOLS), "Fit 工具未正确绑定")
-        need(self.prompt in texts(native["messages"]), "实际出站题面不符")
-        effort = (native.get("output_config") or {}).get("effort")
+        if responses:
+            effort = native["reasoning"]["effort"]
+        else:
+            native["system"] = self.system
+            need(self.prompt in texts(native["messages"]), "实际出站题面不符")
+            effort = (native.get("output_config") or {}).get("effort")
+            if self.model == OPUS_MODEL:
+                need(effort == "high", "Opus requires high effort")
         left = remaining(self.deadline)
         if not left:
             raise TimeoutError("Session deadline reached before dispatch")
@@ -107,24 +157,49 @@ class Bridge(http.server.HTTPServer):
         )
         with (self.folder / "requests.jsonl").open("a") as trace:
             print(json.dumps(receipt), file=trace)
-        message = (
-            provider(native, self.deadline, self.folder) if self.upstream is None else self.upstream(native)
-        )
+        if self.segment:
+            self.segment.confirm(native["input"] if responses else native["messages"])
+        if relay:
+            relay.start()
+        try:
+            message = (
+                provider(native, self.deadline, self.folder, relay=relay, seen=self.seen)
+                if self.upstream is None else self.upstream(native)
+            )
+        except (UpstreamError, sse.StreamError, OSError, http.client.HTTPException) as error:
+            self.interruption = str(error) if isinstance(error, UpstreamError) else type(error).__name__
+            raise
         receipt["remaining_at_response_s"] = round(remaining(self.deadline), 3)
-        need(message["type"] == "message" and message["model"] == MODEL, "返回模型不符")
-        need(
-            all(b.get("name") in TOOLS for b in message["content"] if b["type"] == "tool_use"),
-            "拒绝未授权工具",
-        )
-        receipt.update(returned_model=message["model"], usage=message["usage"])
+        need(message["model"] == self.model, "返回模型不符")
+        if responses:
+            usage = check_native(message)
+        else:
+            need(message["type"] == "message", "Unexpected Messages reply")
+            need(
+                all(b.get("name") in TOOLS for b in message["content"] if b["type"] == "tool_use"),
+                "拒绝未授权工具",
+            )
+            usage = message["usage"]
+        if relay and message.get("id"):
+            need(message["id"] not in self.seen, "Duplicate Messages response")
+            self.seen.add(message["id"])
+        receipt.update(returned_model=message["model"], usage=usage)
+        if self.segment:
+            receipt["provider_usage"] = message["usage"]
+            receipt["segment_id"] = self.segment.path.name
+            if message.get("id"):
+                receipt["response_id"] = sha(message["id"].encode())
         self.receipts.append(receipt)
         with (self.folder / "responses.jsonl").open("a") as trace:
             print(json.dumps(receipt), file=trace)
         if self.translation:
-            message = self.translation.response_from_message(message, kinds, self.cache)
+            if not responses:
+                message = self.translation.response_from_message(message, kinds, self.cache, model=self.model)
             for item in message["output"]:
                 if item.get("type") == "function_call" and item["name"] in TOOLS:
                     item.update(namespace="mcp__fit", name=item["name"].removeprefix("mcp__fit__"))
+        if relay and relay.frames:
+            return "text/event-stream", b""
         if request.get("stream"):
             stream = self.translation.stream_events if self.translation else translator().sse
             return "text/event-stream", b"".join(stream(message))
@@ -137,6 +212,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         app = self.server
+        relay = None
         if (
             self.headers.get("Authorization") != "Bearer " + app.secret
             and self.headers.get("x-api-key") != app.secret
@@ -148,7 +224,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             size = int(self.headers["content-length"])
             need(not app.failed and 0 < size <= LIMIT, "请求无效")
             request = loads(self.rfile.read(size))
-            mime, body = app.dispatch(request)
+            if not app.translation and request.get("stream"):
+                relay = sse.Relay(self, app.log_stream)
+            mime, body = app.dispatch(request, relay)
+            if relay:
+                relay.close(body)
+                if relay.disconnected:
+                    raise UpstreamError("Claude client disconnected")
+                return
             self.send_response(200)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(body)))
@@ -156,15 +239,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
         except Exception as exc:
             app.failed = True
+            if relay and relay.started:
+                relay.close()
+                if relay.disconnected:
+                    app.interruption = app.interruption or "Claude client disconnected"
             (app.folder / "transport-error.json").write_bytes(
                 enc(
                     dict(
                         error=type(exc).__name__,
-                        reason=str(exc)[:120] if type(exc) is ValueError else "transport failure",
+                        reason=app.interruption or (str(exc)[:120] if type(exc) is ValueError else "transport failure"),
                     )
                 )
             )
-            self.send_error(400, "Controller stopped")
+            if not relay or not relay.started:
+                with contextlib.suppress(OSError):
+                    self.send_error(400, "Controller stopped")
 
 
 def command(profile, cli, runtime, index, folder, home, bridge, system):
@@ -191,10 +280,8 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
         repr(bridge.deadline),
     ]
     need(
-        profile["model"] == MODEL
-        and profile["reasoning_effort"] == "default"
-        and profile["extra_args"] == [],
-        "请复核新版 Flash 启动参数",
+        profile == planned_profile(profile["arm_id"]) and profile["model"] == bridge.model,
+        "请复核已登记的 Psych-101 启动参数",
     )
     if profile["harness"] == "claude-code":
         env.update(
@@ -204,7 +291,7 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             CLAUDE_CODE_MAX_RETRIES="0",
             ENABLE_TOOL_SEARCH="false",
             MCP_TOOL_TIMEOUT="740000",
-            API_TIMEOUT_MS="600000",
+            API_TIMEOUT_MS=CLIENT_TIMEOUT_MS,
         )
         config = dict(mcpServers=dict(fit=dict(type="stdio", command="/usr/bin/env", args=mcp)))
         args = [
@@ -212,10 +299,9 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             "-p",
             "--bare",
             "--model",
-            MODEL,
+            profile["model"],
             "--tools",
             "",
-            "--no-session-persistence",
             "--strict-mcp-config",
             "--setting-sources",
             "",
@@ -237,12 +323,11 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             cli,
             "exec",
             "--json",
-            "--ephemeral",
             "--skip-git-repo-check",
             "--sandbox",
             "workspace-write",
             "--model",
-            MODEL,
+            profile["model"],
         ]
         (home / "instructions.md").write_text(system)
         config = dict(
@@ -288,51 +373,91 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             config["features." + flag] = False
         for name, value in config.items():
             args.extend(["-c", name + "=" + json.dumps(value, ensure_ascii=False)])
-        args.append("-")
+        return args + profile["extra_args"] + ["-"], env
     return args + profile["extra_args"], env
 
 
-def launch(profile, cli, runtime, index, folder, prompt, system, translation, *, upstream=None):
-    """One invocation, including failed turns, per run ID. Never concatenate sessions."""
+def launch(profile, cli, runtime, index, folder, prompt, system, translation, *, upstream=None, resume=None):
     workspace = folder / "workspace"
-    workspace.mkdir(mode=0o700, exist_ok=False)
+    if not resume:
+        workspace.mkdir(mode=0o700, exist_ok=False)
     raw = folder / "trajectory.jsonl"
+    bound = dict(run_id=folder.name, harness=profile["harness"], profile=profile,
+                 prompt_sha256=sha(prompt.encode()), system_sha256=sha(system.encode()), tools=sorted(TOOLS))
     with (
-        Bridge(folder, prompt, translation, upstream) as bridge,
-        tempfile.TemporaryDirectory(dir=folder) as tmp,
+        rs.Segment(folder, workspace, bound, SESSION_SECONDS, resume) as segment,
+        Bridge(folder, prompt, translation, upstream, model=profile["model"]) as bridge,
     ):
         bridge.system = system
-        home = Path(tmp)
-        args, env = command(profile, cli, runtime, index, folder, home, bridge, system)
+        bridge.segment = segment
+        bridge.cache = segment.client_cache
+        bridge.started = time.monotonic()
+        bridge.deadline = bridge.started + segment.begin()
+        args, env = command(profile, cli, runtime, index, folder, segment.home, bridge, system)
+        if resume:
+            if translation:
+                args[-1:] = ["resume", segment.sid, "-"]
+            else:
+                args.extend(["--resume", segment.sid])
+            error = folder / "transport-error.json"
+            if error.exists():
+                # This fragment has already been preserved in the previous segment.
+                error.rename(segment.path / "previous-error.json")
         thread = threading.Thread(target=bridge.serve_forever, daemon=True)
         thread.start()
+        timed_out = False
+        request_count = sum(1 for _ in rs.lines(folder / "requests.jsonl"))
         try:
-            with raw.open("xb") as output, (folder / "cli.stderr").open("xb") as err:
+            with raw.open("ab" if resume else "xb") as output, (segment.path / "cli.stderr").open("xb") as err:
+                offset = output.tell()
                 proc = subprocess.Popen(
-                    args,
-                    env=env,
-                    cwd=workspace,
-                    stdin=subprocess.PIPE,
-                    stdout=output,
-                    stderr=err,
+                    args, env=env, cwd=workspace, stdin=subprocess.PIPE, stdout=output, stderr=err,
                     start_new_session=True,
                 )
                 try:
-                    proc.communicate(prompt.encode(), timeout=remaining(bridge.deadline))
+                    data = segment.text(prompt).encode()
+                    if resume:
+                        proc.stdin.write(data)
+                        proc.stdin.flush()
+                        segment.sent()
+                        data = None
+                    proc.communicate(data, timeout=remaining(bridge.deadline))
                 except subprocess.TimeoutExpired:
+                    timed_out = True
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(proc.pid, signal.SIGKILL)
                     proc.wait()
-                    raise
                 finally:
-                    (folder / "exit.json").write_bytes(enc(dict(code=proc.returncode)))
+                    elapsed = time.monotonic() - bridge.started
+                    rs.save(folder / "elapsed.json", dict(seconds=elapsed + segment.elapsed))
+                    rs.save(folder / "exit.json", dict(code=proc.returncode))
         finally:
             bridge.shutdown()
             thread.join()
-        need(
-            not bridge.failed and bridge.receipts and proc.returncode == 0, "会话未正常完成，核对控制端记录"
-        )
-        if not translation:
-            results = [v for v in map(loads, raw.read_bytes().splitlines()) if v.get("type") == "result"]
-            need(len(results) == 1 and not results[0].get("is_error"), "Claude 会话缺少正常终态")
-        return bridge.receipts
+        shutil.copyfile(segment.path / "cli.stderr", folder / "cli.stderr")
+        rows = [loads(line) for line in raw.read_bytes()[offset:].splitlines() if line.strip()]
+        if resume:
+            need(rs.identifier(rows) == segment.sid, "missing resumed client ID")
+        if translation:
+            done = bool(rows and rows[-1].get("type") == "turn.completed")
+        else:
+            results = [v for v in rows if v.get("type") == "result"]
+            done = len(results) == 1 and not results[0].get("is_error")
+        if timed_out or elapsed + segment.elapsed > SESSION_SECONDS:
+            outcome = "deadline"
+        elif bridge.interruption:
+            outcome = "interrupted"
+        elif not bridge.failed and bridge.receipts and proc.returncode == 0 and done:
+            outcome = "completed"
+        else:
+            outcome = "review"
+        filenames = ["launch.json", "claim.json", "system.md", "prompt.md", "fit-calls.jsonl",
+                     "trajectory.jsonl", "transport-error.json", "exit.json", "elapsed.json",
+                     "requests.jsonl", "responses.jsonl", "transport.jsonl"]
+        requests = sum(1 for _ in rs.lines(folder / "requests.jsonl")) - request_count
+        segment.finish(outcome, elapsed, bridge.interruption, filenames, len(bridge.receipts),
+                       requests - len(bridge.receipts))
+        if timed_out:
+            raise TimeoutError("Psych-101 research time limit exceeded")
+        need(outcome == "completed", "会话未正常完成，核对控制端记录")
+        return list(rs.lines(folder / "responses.jsonl"))

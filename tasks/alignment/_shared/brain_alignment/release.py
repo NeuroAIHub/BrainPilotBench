@@ -3,9 +3,8 @@
 import uuid
 
 from . import wire
-from .broker import MODEL
+from .broker import RESPONSES_MODELS, OPUS, MODEL, PROVIDERS, arm_id, effort
 from .contract import (
-    CALLS,
     HERE,
     LIMITS,
     MODELS,
@@ -18,13 +17,15 @@ from .contract import (
 )
 
 PROFILES = {
-    h + "__" + MODEL: dict(
-        harness=h, model=MODEL, protocol=protocol, harness_version=version, reasoning_effort="default"
+    arm_id(h, agent): dict(
+        harness=h, model=agent, protocol="responses" if agent in RESPONSES_MODELS else protocol, harness_version=version, reasoning_effort=effort(agent)
     )
+    for agent in PROVIDERS
     for h, version, protocol in (
         ("codex", "0.144.4", "responses-to-messages"),
         ("claude-code", "2.1.195", "messages"),
     )
+    if not ((agent in RESPONSES_MODELS and h != "codex") or (agent == OPUS and h != "claude-code"))
 }
 
 
@@ -32,13 +33,18 @@ def metadata():
     root = HERE.parents[3]
     files = [
         root / "scripts/alignment_run.py",
+        root / "scripts/research_session.py",
+        root / "scripts/messages_stream.py",
+        root / "scripts/provider_transport.py",
         root / "scripts/flash_messages.py",
         HERE.parents[1] / "panel-v1.json",
+        HERE / "legacy-body-hashes.json",
     ]
     files.extend(
         p for p in HERE.iterdir() if p.suffix in {".py", ".md"} and not p.name.startswith("test_")
     )
     runtime = {p.relative_to(root).as_posix(): wire.file_hash(p) for p in files}
+    legacy = wire.load(HERE / "legacy-body-hashes.json")
     tasks = {}
     for m in MODELS:
         kind = modality(m)
@@ -47,6 +53,7 @@ def metadata():
         tasks[m] = dict(
             task="brainscore-alignment-" + suffix,
             legacy_task="brainscore-autonomous-" + suffix,
+            legacy_body_sha256=legacy[m],
             kind=kind,
             prompt_sha256=wire.sha(text.encode()),
             body_sha256=wire.sha(text.partition("\n")[2].encode()),
@@ -64,7 +71,7 @@ def metadata():
         profiles=PROFILES,
         tasks=tasks,
         upstream=PANEL["upstream"],
-        limits=dict(seconds=SECONDS, calls=CALLS, widths=LIMITS, token_budget=None),
+        limits=dict(seconds=SECONDS, calls=None, widths=LIMITS, token_budget=None),
     )
 
 
@@ -81,7 +88,7 @@ def local(a):
     release = metadata()
     rid = "run-" + uuid.uuid4().hex[:12]
     spec = release["tasks"][a.model]
-    arm = a.harness + "__" + MODEL
+    arm = arm_id(a.harness, getattr(a, "agent_model", MODEL))
     ticket = dict(
         scope="standalone",
         release_sha256=wire.fingerprint(release),

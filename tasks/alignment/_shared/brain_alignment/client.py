@@ -7,14 +7,17 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .broker import MODEL, NAMES, Broker, Interruption, append
+from scripts.provider_transport import CLIENT_TIMEOUT_MS
+from .broker import RESPONSES_MODELS, OPUS, MODEL, NAMES, Broker, Interruption, append
 from .contract import require as need
 
 SYSTEM = "You are an independent computational neuroscientist in a blinded research trial. Complete the research assignment by iterating on development experiments. Use only the listed tools. Submit the requested module through the submit tool exactly once. Only development data is available. No external tools or delegation. Never print raw participant data, vectors, or sample labels to the chat. Work with aggregate statistics. Tool output is filtered. Print concise lines of labelled aggregate metrics (e.g. score, layer, baseline, mean, RSA or gain) or shapes, at most 5 decimal values per line. Never print samples, identifiers, raw arrays or records. Issue one tool call at a time and wait for the result. Save your solution.py in /work and use submit with an empty source and your report, or submit the complete module directly. Finish only after submit confirms that the submission was frozen."
 DEV = "Your working directory /work persists between calls. The grader is independent. You will not get any hidden feedback. Never try to access other directories or reconstruct withheld records."
 
 
-def launch(cli, s, d, home):
+def launch(cli, s, d, home, segment=None):
+    sid = segment.sid if segment else None
+    user_text = segment.text(s.prompt) if segment else s.prompt
     node = Path(shutil.which("node") or sys.executable).parent
     env = dict(
         PATH=os.pathsep.join([str(node), os.defpath]),
@@ -30,14 +33,14 @@ def launch(cli, s, d, home):
             CLAUDE_CONFIG_DIR=str(home / ".claude"),
             ANTHROPIC_BASE_URL=s.url,
             ANTHROPIC_API_KEY=s.secret,
-            ANTHROPIC_MODEL=MODEL,
-            ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL,
-            ANTHROPIC_DEFAULT_SONNET_MODEL=MODEL,
-            ANTHROPIC_DEFAULT_OPUS_MODEL=MODEL,
+            ANTHROPIC_MODEL=s.model,
+            ANTHROPIC_DEFAULT_HAIKU_MODEL=s.model,
+            ANTHROPIC_DEFAULT_SONNET_MODEL=s.model,
+            ANTHROPIC_DEFAULT_OPUS_MODEL=s.model,
             CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
             DISABLE_TELEMETRY="1",
             DISABLE_AUTOUPDATER="1",
-            API_TIMEOUT_MS="600000",
+            API_TIMEOUT_MS=CLIENT_TIMEOUT_MS,
             CLAUDE_CODE_MAX_RETRIES="0",
             MCP_TOOL_TIMEOUT="230000",
             ENABLE_TOOL_SEARCH="false",
@@ -57,10 +60,9 @@ def launch(cli, s, d, home):
             "-p",
             "--bare",
             "--model",
-            MODEL,
+            s.model,
             "--tools",
             "",
-            "--no-session-persistence",
             "--strict-mcp-config",
             "--setting-sources",
             "",
@@ -76,6 +78,10 @@ def launch(cli, s, d, home):
             "--system-prompt",
             SYSTEM + " " + DEV + " The lab tools are named mcp__lab__run_python and mcp__lab__submit.",
         ]
+        if sid:
+            args.extend(["--resume", sid])
+        if s.model == OPUS:
+            args.extend(["--effort", "high"])
     else:
         env.update(CODEX_HOME=str(home), SESSION_AUTH=s.secret)
         args = [cli, "app-server", "--stdio"]
@@ -109,9 +115,11 @@ def launch(cli, s, d, home):
             "hooks",
         ]:
             config.append("features." + name + "=false")
+        if s.model in RESPONSES_MODELS:
+            config.append('model_reasoning_effort="high"')
         for c in config:
             args += ["-c", c]
-    with (d / "cli.stderr").open("w") as err:
+    with (d / "cli.stderr").open("a") as err:
         p = subprocess.Popen(
             args,
             env=env,
@@ -125,8 +133,11 @@ def launch(cli, s, d, home):
         )
         try:
             if s.cx:
-                return codex(p, s, d, home)
-            p.stdin.write(s.prompt)
+                return codex(p, s, d, home, segment, user_text)
+            p.stdin.write(user_text)
+            p.stdin.flush()
+            if segment:
+                segment.sent()
             p.stdin.close()
             result = None
             for line in p.stdout:
@@ -163,6 +174,7 @@ def launch(cli, s, d, home):
                     )
             if p.wait(15) or not result or result.get("is_error"):
                 raise ValueError("Claude session interrupted")
+            need(not sid or result["session_id"] == sid, "different Claude session")
             return result["session_id"]
         finally:
             natural = p.poll()
@@ -192,12 +204,10 @@ def launch(cli, s, d, home):
                     shutil.copyfile(sessions[0], d / "trajectory.jsonl")
                 else:
                     logpath = d / "app-server.jsonl"
-                    append(
-                        d / "trace.jsonl", event="rollout_not_found", raw_server_events=logpath.is_file()
-                    )
+                    append(d / "trace.jsonl", event="rollout_not_found", raw_server_events=logpath.is_file())
 
 
-def codex(p, s, d, home):
+def codex(p, s, d, home, segment, user_text):
     def log(**kw):
         append(d / "trace.jsonl", **kw)
 
@@ -267,44 +277,71 @@ def codex(p, s, d, home):
         ),
     )
     send(dict(method="initialized"))
-    info = call(
-        2,
-        "thread/start",
-        dict(
-            model=MODEL,
-            modelProvider="lab",
-            allowProviderModelFallback=False,
-            cwd=str(home),
-            environments=[],
-            ephemeral=False,
-            approvalPolicy="never",
-            sandbox="read-only",
-            dynamicTools=[dict(t, deferLoading=False) for t in s.tools],
-            baseInstructions=SYSTEM,
-            developerInstructions=DEV,
-        ),
-    )
-    need(info["model"] == MODEL, "unexpected Codex reply")
+    sid = segment.sid if segment else None
+    if sid:
+        info = call(
+            2,
+            "thread/resume",
+            dict(
+                threadId=sid,
+                model=s.model,
+                modelProvider="lab",
+                approvalPolicy="never",
+                cwd=str(home),
+                sandbox="read-only",
+                environments=[],
+                allowProviderModelFallback=False,
+            ),
+        )
+    else:
+        info = call(
+            2,
+            "thread/start",
+            dict(
+                model=s.model,
+                modelProvider="lab",
+                allowProviderModelFallback=False,
+                cwd=str(home),
+                environments=[],
+                ephemeral=False,
+                approvalPolicy="never",
+                sandbox="read-only",
+                dynamicTools=[dict(t, deferLoading=False) for t in s.tools],
+                baseInstructions=SYSTEM,
+                developerInstructions=DEV,
+            ),
+        )
+    need(info["model"] == s.model, "unexpected Codex reply")
     tid = info["thread"]["id"]
+    need(not sid or sid == tid, "different Codex thread")
     log(event="init", model=info["model"], provider=info.get("modelProvider"))
     call(
         3,
         "turn/start",
         {
             "threadId": tid,
+            **({"effort": "high"} if s.model in RESPONSES_MODELS else {}),
             "environments": [],
-            "input": [dict(type="text", text=s.prompt, text_elements=[])],
+            "input": [dict(type="text", text=user_text, text_elements=[])],
         },
     )
+    if segment:
+        segment.sent()
     read_until(None)
     return tid
 
 
-def run_cli(harness, cli, d, prompt, tools, execute, *, mock=False):
-    broker = Broker(d, harness, prompt, tools, execute, mock)
+def run_cli(harness, cli, d, prompt, tools, execute, *, mock=False, model=MODEL, segment=None):
+    broker = Broker(d, harness, prompt, tools, execute, mock, model=model)
     try:
-        with tempfile.TemporaryDirectory(dir=d) as home:
-            thread = launch(cli, broker, d, Path(home))
+        if segment:
+            broker.segment = segment
+            broker.deadline = segment.started + segment.limit - segment.elapsed
+            broker.cache = segment.client_cache
+            thread = launch(cli, broker, d, segment.home, segment)
+        else:
+            with tempfile.TemporaryDirectory(dir=d) as home:
+                thread = launch(cli, broker, d, Path(home))
         need(not broker.failed and broker.usage, "client did not complete")
         return thread
     finally:

@@ -1,4 +1,4 @@
-"""Flash Messages and Responses conversion shared by isolated Bench clients.
+"""Messages and Responses conversion shared by isolated Bench clients.
 
 Callers specify their own allowed tools for every request and keep reasoning
 state for a single session. This module has no access to workspaces or API keys.
@@ -13,7 +13,7 @@ import time
 import uuid
 
 MODEL = "deepseek-v4.1-flash"
-RETURNED_MODELS = frozenset((MODEL,))
+SUPPORTED_MODELS = frozenset((MODEL, "glm-5.3", "kimi-k3.1-pro"))
 MAX_OUTPUT = 32768
 NAME = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 CALL_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")
@@ -75,8 +75,8 @@ def text_content(content):
     return blocks
 
 
-def translate_request(request, reasoning_cache=None, *, allowed_tools):
-    if not isinstance(request, dict) or request.get("model") != MODEL:
+def translate_request(request, reasoning_cache=None, *, allowed_tools, model=MODEL):
+    if model not in SUPPORTED_MODELS or not isinstance(request, dict) or request.get("model") != model:
         raise ProtocolError("unapproved model")
     if request.get("previous_response_id") or request.get("conversation") or request.get("background"):
         raise ProtocolError("stateful/background requests disabled")
@@ -196,7 +196,7 @@ def translate_request(request, reasoning_cache=None, *, allowed_tools):
     if type(max_tokens) is not int or not 1 <= max_tokens <= MAX_OUTPUT:
         raise ProtocolError("invalid output bound")
     native = {
-        "model": MODEL,
+        "model": model,
         "system": system,
         "messages": messages,
         "max_tokens": max_tokens,
@@ -233,11 +233,12 @@ def translate_request(request, reasoning_cache=None, *, allowed_tools):
     return native, tool_kinds
 
 
-def response_from_message(message, tool_kinds, reasoning_cache=None):
+def response_from_message(message, tool_kinds, reasoning_cache=None, *, model=MODEL):
     if (
         not isinstance(message, dict)
         or message.get("type") != "message"
-        or message.get("model") not in RETURNED_MODELS
+        or model not in SUPPORTED_MODELS
+        or message.get("model") != model
     ):
         raise ProtocolError("unexpected native response identity")
     output = []
@@ -323,7 +324,7 @@ def response_from_message(message, tool_kinds, reasoning_cache=None):
         "id": "resp_" + uuid.uuid4().hex,
         "object": "response",
         "created_at": int(time.time()),
-        "model": MODEL,
+        "model": model,
         "status": status,
         "output": output,
         "parallel_tool_calls": False,

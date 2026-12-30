@@ -12,7 +12,7 @@ from scripts import psych101_run as run
 from scripts import psych101_fit as clock
 from scripts.psych101_client import Bridge, MODEL, TOOLS, command
 from scripts.psych101_runtime.fixture import MODEL_FILE, TASK
-from scripts.psych101_runtime.protocol import FLASH, PROTOCOL, contracts, enc, profile, sha, claim_for
+from scripts.psych101_runtime.protocol import FLASH, GLM, GLM_MODEL, PROTOCOL, contracts, enc, profile, sha, claim_for
 from scripts.psych101_runtime.workspace import write_file, read_file
 from scripts.psych101_domain import Domain
 
@@ -25,11 +25,11 @@ class Workspace(unittest.TestCase):
         self.task = TASK
 
     def test_profiles_and_cli_streams(self):
-        for arm in FLASH:
+        for arm in FLASH + GLM:
             profile = run.profile(arm)
             self.assertEqual(profile["reasoning_effort"], "default")
             self.assertEqual(profile["extra_args"], [])
-            with Bridge(self.root, "text", None, lambda r: None) as b:
+            with Bridge(self.root, "text", None, lambda r: None, model=profile["model"]) as b:
                 with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "never-forward"}):
                     args, env = command(
                         profile, Path("cli"), self.root, 2, self.root, self.root, b, "tool spec"
@@ -43,11 +43,54 @@ class Workspace(unittest.TestCase):
                     mcp = config["mcpServers"]["fit"]["args"]
                 self.assertEqual(mcp[-1], repr(b.deadline))
                 self.assertNotIn("never-forward", env.values())
+                self.assertEqual(args[args.index("--model") + 1], profile["model"])
                 self.assertNotIn("--effort", args)
                 self.assertNotIn("model_reasoning_effort", " ".join(map(str, args)))
                 self.assertIn("--json" if arm.startswith("codex") else "stream-json", args)
         with self.assertRaises(ValueError):
             run.profile("unsupported")
+
+    def test_native_arms_and_tool_filtering(self):
+        for model in ("gpt-6.1-sol", "gpt-6-astra"):
+            plan = profile("codex__" + model)
+            self.assertEqual(plan["protocol"], "responses")
+            self.assertEqual(plan["extra_args"], ["-c", 'model_reasoning_effort="high"'])
+            request = dict(
+                model=model, reasoning=None,
+                input=[dict(role="user", content="machine"), dict(role="user", content="task")],
+                tools=[dict(type="function", name=t) for t in [*TOOLS, "shell"]],
+            )
+            reply = dict(model=model, object="response", status="completed", output=[],
+                         usage=dict(input_tokens=7, output_tokens=1, input_tokens_details=dict(cached_tokens=2)))
+            upstream = Mock(return_value=reply)
+            with Bridge(self.root, "task", run.translator(), upstream, model=model) as bridge:
+                bridge.system = "rules"
+                bridge.dispatch(request)
+                sent = upstream.call_args.args[0]
+                self.assertEqual(sent["input"], request["input"][1:])
+                self.assertEqual(sent["instructions"], "rules")
+                self.assertEqual({t["name"] for t in sent["tools"]}, TOOLS)
+                self.assertFalse(sent["store"])
+                self.assertEqual(sent["reasoning"]["effort"], "high")
+                self.assertEqual(bridge.receipts[0]["usage"]["input_tokens"], 5)
+                for change in [dict(reasoning=dict(effort="low")), dict(input=[]), dict(model=MODEL)]:
+                    with self.assertRaises(ValueError):
+                        bridge.dispatch(dict(request, **change))
+                upstream.assert_called_once()
+                for change in [dict(model=MODEL), dict(output=[dict(type="function_call", name="shell")])]:
+                    upstream.return_value = dict(reply, **change)
+                    with self.assertRaises(ValueError):
+                        bridge.dispatch(request)
+
+    def test_opus_and_kimi_profiles(self):
+        plan = profile("claude-code__opus-5.5")
+        self.assertEqual(plan["model"], "claude-opus-5-5")
+        self.assertEqual(plan["extra_args"], ["--effort", "high"])
+        for h in ("codex", "claude-code"):
+            self.assertEqual(profile(h + "__kimi-k3.1-pro")["extra_args"], [])
+        for bad in ("codex__opus-5.5", "claude-code__gpt-6-astra"):
+            with self.assertRaises(ValueError):
+                profile(bad)
 
     def test_preflight_rejects_changed_model_prompt_or_tools(self):
         request = dict(
@@ -68,6 +111,32 @@ class Workspace(unittest.TestCase):
             ]:
                 with self.assertRaises(ValueError):
                     b.dispatch(dict(request, **changes))
+
+    def test_glm_translation_binds_both_model_identities(self):
+        translator = run.translator()
+        request = dict(model=GLM_MODEL, input="synthetic")
+        with self.assertRaises(translator.ProtocolError):
+            translator.translate_request(request, allowed_tools=TOOLS)
+        native, kinds = translator.translate_request(request, allowed_tools=TOOLS, model=GLM_MODEL)
+        self.assertEqual(native["model"], GLM_MODEL)
+        reply = dict(model=GLM_MODEL, type="message", content=[], stop_reason="end_turn", usage={})
+        result = translator.response_from_message(reply, kinds, model=GLM_MODEL)
+        self.assertEqual(result["model"], GLM_MODEL)
+        with self.assertRaises(translator.ProtocolError):
+            translator.response_from_message(dict(reply, model=MODEL), kinds, model=GLM_MODEL)
+
+    def test_glm_cannot_dispatch_or_accept_flash(self):
+        upstream = Mock(return_value=dict(type="message", model=MODEL, content=[]))
+        req = dict(model=MODEL, messages=[dict(role="user", content="trial")],
+                   tools=[dict(name=t) for t in TOOLS])
+        with Bridge(self.root, "trial", None, upstream, model=GLM_MODEL) as b:
+            b.system = "tools"
+            with self.assertRaisesRegex(ValueError, "请求模型"):
+                b.dispatch(req)
+            upstream.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "返回模型"):
+                b.dispatch(dict(req, model=GLM_MODEL))
+            self.assertFalse(b.receipts)
 
     def test_one_raw_session_with_no_free_text_in_events(self):
         path = self.root / "trajectory.jsonl"
@@ -280,7 +349,7 @@ class SessionClock(unittest.TestCase):
 
         with (
             patch.dict("os.environ", DEEPSEEK_API_URL="https://example.invalid", DEEPSEEK_API_KEY="dummy"),
-            patch("scripts.psych101_transport.http.client.HTTPSConnection") as client,
+            patch("scripts.provider_transport.http.client.HTTPSConnection") as client,
             patch.object(clock.time, "monotonic", side_effect=[99, 99, 99, 601, 601, 601, 700, 700]),
         ):
             response = client.return_value.getresponse.return_value

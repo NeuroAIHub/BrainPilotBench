@@ -117,11 +117,15 @@ def validate(model, mod):
         sizes = [32, 7, 1]
     else:
 
+        # Open each layer once. Reopening all 143 ResNet-50 files while the
+        # preceding batch still holds its views exceeds the 256-descriptor limit.
+        maps = [
+            np.load(DATA / f"layer-{j}.npy", mmap_mode="r", allow_pickle=False)
+            for j in range(len(meta["names"]))
+        ]
+
         def load(n):
-            return [
-                np.load(DATA / f"layer-{j}.npy", mmap_mode="r", allow_pickle=False)[:n]
-                for j in range(len(meta["names"]))
-            ]
+            return [layer[:n] for layer in maps]
 
         sizes = [8, 3, 1]
     require(callable(mod.reproduce) and callable(mod.represent), "both functions required")

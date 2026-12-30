@@ -18,6 +18,6 @@ The evaluator applies the frozen Li2026 RidgeCV readout to features for 1,000 he
 
 ## Resources and delivery
 
-You have 45 minutes, no cumulative token budget and up to 40 run_python calls, each with 100 CPU seconds and 24 GiB. Each call starts a fresh interpreter with a persistent /work. Return only aggregate statistics from the lab. Do not print individual examples, raw vectors or neural targets. The submitted module must use only Python 3.11 standard library and NumPy 1.26.4, with no lab helpers, external files, network or stdout. Inference uses a single BLAS thread, 24 GiB, 600 CPU seconds for all regions together, batches of 20 and smaller consistency checks.
+You have 45 minutes, no cumulative token budget and no limit on the number of calls to run_python. Each call has 100 CPU seconds and 24 GiB. Each call starts a fresh interpreter with a persistent /work. Return only aggregate statistics from the lab. Do not print individual examples, raw vectors or neural targets. The submitted module must use only Python 3.11 standard library and NumPy 1.26.4, with no lab helpers, external files, network or stdout. Inference uses a single BLAS thread, 24 GiB, 600 CPU seconds for all regions together, batches of 20 and smaller consistency checks.
 
 Call submit once with the complete module as source and a concise report. You can instead save /work/solution.py and pass an empty source string to submit that file. After submission, finish without further experiments.

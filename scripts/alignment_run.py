@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tasks/alignment/_shared"), str(ROOT)]
-from brain_alignment import resources
+from brain_alignment import broker, resources
 from brain_alignment.contract import MODELS, modality, prompt
 from brain_alignment.session import TOOLS, Lab
 
@@ -34,15 +34,22 @@ def main():
     local.add_argument("--harness", choices=("codex", "claude-code"), required=True)
     local.add_argument("--dev-sha256", required=True)
     local.add_argument("--owner-sha256", required=True)
-    local.add_argument("--retries", type=int, default=1)
+    local.add_argument("--retries", type=int, choices=[0], default=0)
+    from scripts.research_session import add_options
+
     start = commands.add_parser("start")
-    for cmd in [local, start]:
+    resume = commands.add_parser("resume")
+    add_options(resume)
+    for cmd in (local, smoke):
+        cmd.add_argument("--agent-model", choices=broker.PROVIDERS, default=broker.MODEL)
+    for cmd in [local, start, resume]:
         cmd.add_argument("--exchange", type=Path, required=True)
         cmd.add_argument("--key-file", type=Path, required=True)
-    for name in ("runtime", "data", "manifest", "cli"):
-        start.add_argument("--" + name, type=Path, required=True)
-    start.add_argument("--run-id", required=True)
-    start.add_argument("--uid", type=int, required=True)
+    for cmd in [start, resume]:
+        for name in ("runtime", "data", "manifest", "cli"):
+            cmd.add_argument("--" + name, type=Path, required=True)
+        cmd.add_argument("--run-id", required=True)
+        cmd.add_argument("--uid", type=int, required=True)
     for action in ("freeze", "serve", "grade"):
         cmd = commands.add_parser(action)
         for name in ["data", "manifest"]:
@@ -122,9 +129,11 @@ def main():
     elif a.action == "smoke":
         from brain_alignment.runner import smoke
 
-        smoke("codex", a.codex.resolve())
-        smoke("claude-code", a.claude.resolve())
-    elif a.action == "start":
+        if a.agent_model != broker.OPUS:
+            smoke("codex", a.codex.resolve(), a.agent_model)
+        if a.agent_model not in broker.RESPONSES_MODELS:
+            smoke("claude-code", a.claude.resolve(), a.agent_model)
+    elif a.action in ("start", "resume"):
         from brain_alignment.runner import start
 
         if start(a) != "SEALED":

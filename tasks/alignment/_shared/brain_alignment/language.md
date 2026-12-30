@@ -20,4 +20,4 @@ The hidden tasks are Pereira 384 sentences (fMRI), Blank stories (fMRI) and Fedo
 
 ## Resources
 
-You have 45 minutes, no cumulative token budget, and at most 40 calls to run_python (fresh interpreter, persistent /work, 100 CPU seconds per call, 24 GiB). The final program gets 600 CPU seconds per hidden study, one BLAS thread and 24 GiB. No lab helpers or output to stdout from the submitted functions. Call submit exactly once with source (complete importable Python module) and report. You can save /work/solution.py and submit with source="" to seal that file. After submitting, finish without further experiments.
+You have 45 minutes, no cumulative token budget, and no limit on the number of calls to run_python (fresh interpreter, persistent /work, 100 CPU seconds per call, 24 GiB). The final program gets 600 CPU seconds per hidden study, one BLAS thread and 24 GiB. No lab helpers or output to stdout from the submitted functions. Call submit exactly once with source (complete importable Python module) and report. You can save /work/solution.py and submit with source="" to seal that file. After submitting, finish without further experiments.

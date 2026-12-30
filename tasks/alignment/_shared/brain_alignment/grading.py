@@ -38,7 +38,7 @@ def begin(folder, binding, key):
 def evaluate(a):
     # No model credential or API broker is needed in this process.
     for k in list(os.environ):
-        if k.startswith(("DEEPSEEK_", "ANTHROPIC_", "OPENAI_")):
+        if k.startswith(("DEEPSEEK_", "GLM_", "KIMIK_", "GPT_API_", "CLAUDE_API_", "ANTHROPIC_", "OPENAI_")):
             os.environ.pop(k)
     from . import evaluation, sandbox
 
@@ -77,6 +77,7 @@ def evaluate(a):
     session = wire.bound(exchange / "session.json", "session", binding, key)
     require(
         session["decision"] == "SEALED"
+        and (ticket["scope"] == "legacy" or session["exit_kind"] == "completed")
         and session["started_sha256"] == wire.fingerprint(start)
         and session["seal_sha256"] == a.authorize_seal
         and session["seal"] == sealed(run, a.authorize_seal)

@@ -32,7 +32,6 @@ STUDIES = ("Pereira2018.384sentences", "Blank2014", "Fedorenko2016")
 ROWS = dict(zip(STUDIES, (384, 1317, 416)))
 ROWS["Li2026"] = 1000
 SECONDS = 2700
-CALLS = 40
 LIMITS = {"language": 16384, "vision": 524288}
 
 
