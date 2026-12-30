@@ -34,6 +34,8 @@ def metadata():
     files = [
         root / "scripts/alignment_run.py",
         root / "scripts/research_session.py",
+        root / "scripts/messages_stream.py",
+        root / "scripts/provider_transport.py",
         root / "scripts/flash_messages.py",
         HERE.parents[1] / "panel-v1.json",
         HERE / "legacy-body-hashes.json",

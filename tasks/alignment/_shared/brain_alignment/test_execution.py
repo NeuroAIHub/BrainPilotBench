@@ -134,7 +134,7 @@ def simulate(a, case):
     else:
         sequence = iter([0, 1, 2])
 
-    def fake_service(request):
+    def fake_service(request, **options):
         n = next(sequence)
         if n == -1:
             broker.check_status(503)

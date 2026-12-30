@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from scripts.provider_transport import CLIENT_TIMEOUT_MS
 from .broker import RESPONSES_MODELS, OPUS, MODEL, NAMES, Broker, Interruption, append
 from .contract import require as need
 
@@ -39,7 +40,7 @@ def launch(cli, s, d, home, segment=None):
             CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
             DISABLE_TELEMETRY="1",
             DISABLE_AUTOUPDATER="1",
-            API_TIMEOUT_MS="600000",
+            API_TIMEOUT_MS=CLIENT_TIMEOUT_MS,
             CLAUDE_CODE_MAX_RETRIES="0",
             MCP_TOOL_TIMEOUT="230000",
             ENABLE_TOOL_SEARCH="false",
@@ -335,6 +336,7 @@ def run_cli(harness, cli, d, prompt, tools, execute, *, mock=False, model=MODEL,
     try:
         if segment:
             broker.segment = segment
+            broker.deadline = segment.started + segment.limit - segment.elapsed
             broker.cache = segment.client_cache
             thread = launch(cli, broker, d, segment.home, segment)
         else:

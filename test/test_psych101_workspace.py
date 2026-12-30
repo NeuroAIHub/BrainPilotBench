@@ -349,7 +349,7 @@ class SessionClock(unittest.TestCase):
 
         with (
             patch.dict("os.environ", DEEPSEEK_API_URL="https://example.invalid", DEEPSEEK_API_KEY="dummy"),
-            patch("scripts.psych101_transport.http.client.HTTPSConnection") as client,
+            patch("scripts.provider_transport.http.client.HTTPSConnection") as client,
             patch.object(clock.time, "monotonic", side_effect=[99, 99, 99, 601, 601, 601, 700, 700]),
         ):
             response = client.return_value.getresponse.return_value

@@ -60,6 +60,8 @@ Use `plan --model glm-5.3` for the 24 GLM-5.3 slots. Omitting `--model` preserve
 
 Codex uses native Responses with high reasoning for both GPT profiles. For Flash, GLM and Kimi it uses the [Messages adapter](../flash_messages.py). Opus uses high effort. Other models retain the client default. Claude Code uses Messages directly. The controller checks the requested and returned model on every turn. A mismatch stops the session. Supply credentials only to the controller.
 
+Claude Code streams provider events and receives local keepalives. Both GLM clients share rate-limit handling within the run root. See [streaming and rate limits](../research-resume.md#provider-streaming-and-rate-limits) for deadlines, receipts and retry boundaries.
+
 ## Offline verification
 
 Unit tests use synthetic inputs. The optional end-to-end smoke test uses the real CLI, a local simulated provider and the installed inference libraries. Its temporary runtime contains synthetic Fit, Holdout and Valid only. No claim, secret, API call or Test data is required.

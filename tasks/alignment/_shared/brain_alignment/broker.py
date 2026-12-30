@@ -6,13 +6,13 @@ import http.server
 import json
 import os
 import secrets
-import ssl
 import threading
 import time
 from urllib.parse import urlsplit
 
-from scripts import flash_messages as tr
-from .contract import require as need
+from scripts import flash_messages as tr, messages_stream as sse
+from scripts.provider_transport import HTTPS, UpstreamError, read_response
+from .contract import SECONDS, require as need
 
 MODEL = tr.MODEL
 GPT = "gpt-6.1-sol"
@@ -81,35 +81,30 @@ def credentials(model=MODEL):
     return url.hostname, url.port, key
 
 
-def upstream(native):
-    host, port, key = credentials(native["model"])
-    data = json.dumps(native, ensure_ascii=False, allow_nan=False).encode()
-    c = http.client.HTTPSConnection(host, port, timeout=540, context=ssl.create_default_context())
+def upstream(native, *, deadline=None, folder=None, relay=None, seen=(), log=None):
+    model = native["model"]
+    host, port, key = credentials(model)
+    transport = HTTPS(host, port, folder, retry_connect=False, retry_429=model == "glm-5.3", logger=log)
+    responses = model in RESPONSES_MODELS
+    if responses:
+        path = "/v1/responses"
+        headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
+    else:
+        path = "/v1/messages"
+        headers = {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
+
+    def consume(response, end):
+        check_status(response.status)
+        return read_response(
+            response, end, loads=tr.strict_json, responses=completed_response if responses else None,
+            relay=relay, model=model, tools={t["name"] for t in native.get("tools", [])}, seen=seen,
+        )
+
     try:
-        if native["model"] in RESPONSES_MODELS:
-            path = "/v1/responses"
-            headers = {"Content-Type": "application/json", "Authorization": "Bearer " + key}
-        else:
-            path = "/v1/messages"
-            headers = {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
-        c.request("POST", path, data, headers)
-        res = c.getresponse()
-        check_status(res.status)
-        body = res.read(16 * 1024**2 + 1)
-        need(len(body) <= 16 * 1024**2, "oversized provider reply")
-        if res.length:
-            raise http.client.IncompleteRead(body)
-        if native["model"] in RESPONSES_MODELS and res.getheader("Content-Type", "").startswith("text/event-stream"):
-            return completed_response(body)
-        return tr.strict_json(body)
-    except (
-        OSError,
-        http.client.RemoteDisconnected,
-        http.client.IncompleteRead,
-    ) as e:
-        raise Interruption(type(e).__name__) from e
-    finally:
-        c.close()
+        return transport.send(native, deadline if deadline is not None else time.monotonic()+SECONDS,
+                              path, headers, consume, relay=relay)
+    except (UpstreamError, sse.StreamError, OSError, http.client.HTTPException) as exc:
+        raise Interruption(str(exc) if isinstance(exc, UpstreamError) else type(exc).__name__) from exc
 
 
 def completed_response(body):
@@ -209,6 +204,7 @@ class Broker(http.server.HTTPServer):
         self.messages = set()
         self.interruption = None
         self.segment = None
+        self.deadline = time.monotonic() + SECONDS
         if not mock:
             credentials(model)
         super().__init__(("127.0.0.1", 0), Handler)
@@ -233,7 +229,7 @@ class Broker(http.server.HTTPServer):
             msg = tr.response_from_message(dict(test, model=MODEL), {}, self.cache)
             msg["model"] = self.model
         else:
-            msg = upstream(native)
+            msg = upstream(native, deadline=self.deadline, folder=self.dest, log=self.log)
         need(msg["model"] == self.model and msg["object"] == "response" and msg["id"] not in self.messages
              and msg["status"] in ("completed", "incomplete"), "wrong Responses reply")
         self.messages.add(msg["id"])
@@ -254,7 +250,7 @@ class Broker(http.server.HTTPServer):
             return "text/event-stream", b"".join(tr.stream_events(msg))
         return "application/json", json.dumps(msg).encode()
 
-    def process(self, request):
+    def process(self, request, relay=None):
         need(request["model"] == self.model, "wrong requested model")
         if self.cx:
             request = dict(
@@ -269,7 +265,7 @@ class Broker(http.server.HTTPServer):
             else:
                 native, kinds = tr.translate_request(request, self.cache, allowed_tools=frozenset(NAMES), model=self.model)
         else:
-            native = dict(request, stream=False)
+            native = dict(request, stream=bool(request.get("stream")))
         need(native["model"] == self.model, "changed agent model")
         allowed = {self.prefix + k for k in NAMES}
         need(
@@ -304,7 +300,11 @@ class Broker(http.server.HTTPServer):
             sent_effort=(native.get("output_config") or {}).get("effort"),
             mock=self.mock,
         )
-        msg = fake(len(self.usage), native, self.prefix) if self.mock else upstream(native)
+        if relay:
+            relay.start()
+        msg = fake(len(self.usage), native, self.prefix) if self.mock else upstream(
+            native, deadline=self.deadline, folder=self.dest, relay=relay, seen=self.messages, log=self.log
+        )
         need(
             msg["model"] == self.model and msg["type"] == "message" and msg["id"] not in self.messages,
             "wrong or duplicate provider reply",
@@ -334,6 +334,8 @@ class Broker(http.server.HTTPServer):
                 self.log(event="invalid_arguments", tool=item["name"])
         if self.cx:
             msg = tr.response_from_message(msg, kinds, self.cache, model=self.model)
+        if relay and relay.frames:
+            return "text/event-stream", b""
         if request.get("stream"):
             return "text/event-stream", b"".join((tr.stream_events if self.cx else tr.sse)(msg))
         return "application/json", json.dumps(msg).encode()
@@ -345,6 +347,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         s = self.server
+        relay = None
         if (
             self.headers.get("x-api-key") != s.secret
             and self.headers.get("Authorization") != "Bearer " + s.secret
@@ -361,7 +364,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 reply = s.tools if req.get("list") else s.execute(req["name"], req.get("arguments"))
                 mime, data = "application/json", json.dumps(reply).encode()
             elif path == ("/v1/responses" if s.cx else "/v1/messages"):
-                mime, data = s.process(req)
+                if not s.cx and req.get("stream"):
+                    relay = sse.Relay(self, s.log)
+                mime, data = s.process(req, relay)
+                if relay:
+                    relay.close(data)
+                    if relay.disconnected:
+                        raise Interruption("Claude client disconnected")
+                    return
             else:
                 return self.send_error(404)
             self.send_response(200)
@@ -372,9 +382,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.flush()
         except Exception as e:
             s.failed = True
+            if relay and relay.started:
+                relay.close()
+                if relay.disconnected:
+                    s.interruption = "Claude client disconnected"
             if isinstance(e, Interruption):
                 s.interruption = str(e)
             s.log(event="error", kind=type(e).__name__, interruption=s.interruption)
+            if relay and relay.started:
+                return
             try:
                 self.send_error(400, "Session stopped by controller")
             except OSError:

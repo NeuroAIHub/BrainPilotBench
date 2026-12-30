@@ -179,7 +179,7 @@ class RoundTrip(unittest.TestCase):
         self.assertEqual(verify()["status"], "PREPARED")
         attempts = iter([1, 2])
 
-        def stub(request):
+        def stub(request, **options):
             n = next(attempts)
             if n == 1:
                 self.assertIn("2718", json.dumps(request["messages"]))

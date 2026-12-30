@@ -15,6 +15,7 @@ FIT_UID = 65013
 
 def source_hashes():
     scripts = list(CODE.glob("*.py")) + [CODE / "requirements.txt", CODE.parent / "flash_messages.py", CODE.parent / "research_session.py"]
+    scripts += [CODE.parent / name for name in ("messages_stream.py", "provider_transport.py")]
     scripts += list(CODE.parent.glob("psych101_*.py"))
     scripts.extend(
         SHARED / f

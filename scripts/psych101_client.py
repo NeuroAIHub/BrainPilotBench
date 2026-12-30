@@ -21,7 +21,8 @@ import time
 
 from scripts.psych101_runtime.protocol import MODEL, OPUS_MODEL, PROVIDERS, RESPONSES, enc, loads, need, profile as planned_profile, sha
 from scripts.psych101_transport import UpstreamError, provider
-from scripts import research_session as rs
+from scripts import messages_stream as sse, research_session as rs
+from scripts.provider_transport import CLIENT_TIMEOUT_MS
 from scripts.psych101_fit import SESSION_SECONDS, remaining
 
 TOOL = "mcp__fit__python"
@@ -90,6 +91,7 @@ class Bridge(http.server.HTTPServer):
         self.folder, self.prompt = folder, prompt
         self.translation, self.upstream = translation, upstream
         self.cache, self.receipts = {}, []
+        self.seen = set()
         self.failed = False
         self.interruption = None
         self.segment = None
@@ -97,7 +99,11 @@ class Bridge(http.server.HTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server_port}"
 
-    def dispatch(self, request):
+    def log_stream(self, **details):
+        with (self.folder / "transport.jsonl").open("a", encoding="utf8") as f:
+            print(json.dumps(dict(at=time.time(), **details)), file=f)
+
+    def dispatch(self, request, relay=None):
         need(request["model"] == self.model, "请求模型不符")
         responses = self.model in RESPONSES
         if self.translation:
@@ -128,7 +134,7 @@ class Bridge(http.server.HTTPServer):
                 )
         else:
             need(not responses, "GPT requires Codex")
-            native = dict(request, stream=False)
+            native = dict(request, stream=bool(request.get("stream")))
         need(native["model"] == self.model, "转换后模型不符")
         need(sorted(t["name"] for t in native.get("tools", [])) == sorted(TOOLS), "Fit 工具未正确绑定")
         if responses:
@@ -153,11 +159,14 @@ class Bridge(http.server.HTTPServer):
             print(json.dumps(receipt), file=trace)
         if self.segment:
             self.segment.confirm(native["input"] if responses else native["messages"])
+        if relay:
+            relay.start()
         try:
             message = (
-                provider(native, self.deadline, self.folder) if self.upstream is None else self.upstream(native)
+                provider(native, self.deadline, self.folder, relay=relay, seen=self.seen)
+                if self.upstream is None else self.upstream(native)
             )
-        except (UpstreamError, OSError, http.client.HTTPException) as error:
+        except (UpstreamError, sse.StreamError, OSError, http.client.HTTPException) as error:
             self.interruption = str(error) if isinstance(error, UpstreamError) else type(error).__name__
             raise
         receipt["remaining_at_response_s"] = round(remaining(self.deadline), 3)
@@ -171,6 +180,9 @@ class Bridge(http.server.HTTPServer):
                 "拒绝未授权工具",
             )
             usage = message["usage"]
+        if relay and message.get("id"):
+            need(message["id"] not in self.seen, "Duplicate Messages response")
+            self.seen.add(message["id"])
         receipt.update(returned_model=message["model"], usage=usage)
         if self.segment:
             receipt["provider_usage"] = message["usage"]
@@ -186,6 +198,8 @@ class Bridge(http.server.HTTPServer):
             for item in message["output"]:
                 if item.get("type") == "function_call" and item["name"] in TOOLS:
                     item.update(namespace="mcp__fit", name=item["name"].removeprefix("mcp__fit__"))
+        if relay and relay.frames:
+            return "text/event-stream", b""
         if request.get("stream"):
             stream = self.translation.stream_events if self.translation else translator().sse
             return "text/event-stream", b"".join(stream(message))
@@ -198,6 +212,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         app = self.server
+        relay = None
         if (
             self.headers.get("Authorization") != "Bearer " + app.secret
             and self.headers.get("x-api-key") != app.secret
@@ -209,7 +224,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             size = int(self.headers["content-length"])
             need(not app.failed and 0 < size <= LIMIT, "请求无效")
             request = loads(self.rfile.read(size))
-            mime, body = app.dispatch(request)
+            if not app.translation and request.get("stream"):
+                relay = sse.Relay(self, app.log_stream)
+            mime, body = app.dispatch(request, relay)
+            if relay:
+                relay.close(body)
+                if relay.disconnected:
+                    raise UpstreamError("Claude client disconnected")
+                return
             self.send_response(200)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(body)))
@@ -217,6 +239,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
         except Exception as exc:
             app.failed = True
+            if relay and relay.started:
+                relay.close()
+                if relay.disconnected:
+                    app.interruption = app.interruption or "Claude client disconnected"
             (app.folder / "transport-error.json").write_bytes(
                 enc(
                     dict(
@@ -225,7 +251,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     )
                 )
             )
-            self.send_error(400, "Controller stopped")
+            if not relay or not relay.started:
+                with contextlib.suppress(OSError):
+                    self.send_error(400, "Controller stopped")
 
 
 def command(profile, cli, runtime, index, folder, home, bridge, system):
@@ -263,7 +291,7 @@ def command(profile, cli, runtime, index, folder, home, bridge, system):
             CLAUDE_CODE_MAX_RETRIES="0",
             ENABLE_TOOL_SEARCH="false",
             MCP_TOOL_TIMEOUT="740000",
-            API_TIMEOUT_MS="600000",
+            API_TIMEOUT_MS=CLIENT_TIMEOUT_MS,
         )
         config = dict(mcpServers=dict(fit=dict(type="stdio", command="/usr/bin/env", args=mcp)))
         args = [

@@ -101,6 +101,8 @@ For an authorized live run only, set `HARNESS` to `codex` or `claude-code` and `
   --uid "$LAB_UID" --data "$DEV" --manifest "$WORK/dev.json"
 ```
 
+See [provider streaming and rate limits](../../scripts/research-resume.md#provider-streaming-and-rate-limits) for the Claude Code SSE bridge and bounded GLM HTTP 429 retries. These retries keep the same turn and consume the current research budget.
+
 ### Continue interrupted research
 
 A registered attempt uses one native session and one 45-minute active research clock. A service interruption stops the launcher. Preserve the operator-only directory including `client-home`, `episode`, `segments`, the exchange and the original key. Never delete the start marker. The submission tool is single-use. If the connection fails after submission, wait for a verified natural end before grading.
