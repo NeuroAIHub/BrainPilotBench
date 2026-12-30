@@ -8,3 +8,13 @@
 6. Verify the natural end event and all final submissions before independent evaluation. An earlier interrupted run or an uncertain charge cannot be retried by replaying an old command. Any authorized fresh experiment requires a separate registration. Earlier versions without these checkpoints need a separate continuity review.
 
 A client crash without a finalized receipt is left for review. No budget is replenished on resume. The time between segments is excluded. Run the data-free integration tests with the pinned clients and `BPB_TEST_INTERNAL` set to the Internal checkout. Psych-101 also requires `BPB_PSYCH101_RUNTIME`. Alignment requires the two dedicated test UIDs documented in its guide.
+
+## Archived GLM Alignment sessions
+
+`scripts/alignment_resume_v2.py` accepts the registered Codex × GLM-5.3 release of 28 December 2026 only. It checks the signed original and current claim, terminal failure, exact tool pairs, lab and workspace digests, profile, prompt and remaining time. It permits a confirmed HTTP 429 or a DNS resolution failure before transmission. An earlier superseded attempt, missing native context, unverified workspace, or exhausted clock stops the import.
+
+Use `check` first with `--source` pointing to the original batch, `--old-runtime` to the original private runtime, `--review` to the reviewed per-run JSON inventory, the original `--team`, `--key-file`, `--root-id` and actual `--run-id`. Supply different private directories for the new `--exchange` and `--runtime`. Each review entry is keyed by run ID and binds `signed_receipt`, `trajectory_sha256`, and `current_workspace` (file names to SHA-256). The workspace inventory attests to the review date only.
+
+`prepare` preserves the original exchange, restores the native rollout and lab in the separate directories, and signs a dated import receipt. It makes no model call. The old terminal receipt is preserved byte for byte. Historical request IDs were unavailable and must not be fabricated. Keep the original and resumed usage records separate.
+
+Only after the operator has verified provider availability and authorization, run `resume` with those same arguments, the pinned `--cli`, `--resume-skill` and `--authorize-resume` using the reviewed import checkpoint. The adapter denies a missing thread, missing tool history or changed continuation message. An activation can be used once. Preserve both segments and inspect any failed invocation before further action. Verify the import and each subsequent state with Internal's `scripts/alignment_v2_verify.py`. Grade only a verified natural delivery using the original release and the separate exchange. Never submit intermediate files to the grader.
